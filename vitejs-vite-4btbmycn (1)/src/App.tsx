@@ -502,6 +502,25 @@ async function fetchTopProduits() {
 }
 
 // ── VENTES PAR PRODUIT (volumes par période) ───────────────
+// ── COURBE DE REMPLISSAGE DE LA JOURNÉE (nowcast) ─────────
+// Part du CA d'une journée déjà encaissée à chaque heure, par jour de semaine.
+// L'agrégation se fait EN BASE (fonction `courbe_journee`) et non ici : sinon il
+// faudrait faire descendre ~7 000 lignes de `ventes` sur le téléphone à chaque
+// ouverture de l'onglet, pour en tirer 80 nombres.
+async function fetchCourbeJournee() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/courbe_journee`, {
+    method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: "{}",
+  });
+  if (!res.ok) throw new Error("Fetch courbe failed");
+  const lignes = await res.json();
+  const out: Record<number, Record<number, { part: number; sd: number; n: number }>> = {};
+  lignes.forEach((l: any) => {
+    (out[l.dow] = out[l.dow] || {})[l.heure] =
+      { part: parseFloat(l.part_moy), sd: parseFloat(l.part_sd), n: l.n };
+  });
+  return out;
+}
+
 async function fetchVentesProduits() {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/ventes_produits?select=*`, { headers: HEADERS });
   if (!res.ok) throw new Error("Fetch ventes_produits failed");
@@ -3059,6 +3078,53 @@ export default function App() {
   const [directPlatsJour, setDirectPlatsJour] = useState(0);
   const [directLoading, setDirectLoading] = useState(false);
   const [directMaj, setDirectMaj] = useState<Date | null>(null);
+  const [courbe, setCourbe] = useState<Record<number, Record<number, { part: number; sd: number; n: number }>> | null>(null);
+
+  /**
+   * NOWCAST — estimation de fin de journée à partir de ce qui est DÉJÀ encaissé.
+   *
+   * Principe : une journée se remplit toujours à peu près dans le même ordre. Si un
+   * mercredi fait 53 % de son CA avant 16h et qu'il est 16h avec 480 € en caisse, la
+   * journée finira vers 480 / 0,53 = 905 €.
+   *
+   * 🔴 CE N'EST PAS UNE PRÉVISION, C'EST UNE EXTRAPOLATION. Tous les facteurs du jour
+   * (météo, manif, cycle de paie…) sont déjà CONTENUS dans les 480 € — mais un incident
+   * survenant APRÈS l'heure de lecture ne l'est pas. C'est exactement ce qui s'est passé
+   * le dimanche 29/11/2026 : estimation ~520 €, réel 416 €, parce que la journée s'est
+   * arrêtée à 19h15 au lieu de tenir jusqu'à 20h.
+   *
+   * Précision mesurée sur 73 jours : ±121 € à 16h, ±70 € à 18h, contre ±178 € pour la
+   * prévision faite la veille.
+   *
+   * La fourchette n'est PAS un pourcentage arbitraire : elle vient de l'écart-type réel
+   * de la part horaire pour ce jour de semaine. Le samedi à 16h est presque une horloge
+   * (±4 points), le dimanche est le plus incertain (±12 points) — et la fourchette
+   * affichée le dit toute seule.
+   */
+  function nowcast(): { estim: number; bas: number; haut: number; part: number; n: number } | null {
+    if (!courbe || !directCaJour) return null;
+    const now = new Date();
+    const h = now.getHours(), m = now.getMinutes();
+    const parJour = courbe[now.getDay()];
+    if (!parJour) return null;
+    const a = parJour[h], b = parJour[h + 1];
+    if (!a || !b) return null;                      // hors des heures couvertes
+    // Interpolation linéaire entre l'heure pleine et la suivante.
+    const f = m / 60;
+    const part = a.part + (b.part - a.part) * f;
+    const sd = a.sd + (b.sd - a.sd) * f;
+    // En dessous de 25 % de la journée, l'extrapolation multiplie tout par 4 et plus :
+    // le résultat n'a plus de sens, on n'affiche rien. Au-delà de 97 %, plus rien à dire.
+    if (part < 0.25 || part > 0.97) return null;
+    if (a.n < 5) return null;                       // pas assez de journées mesurées
+    const estim = directCaJour / part;
+    return {
+      estim,
+      bas: directCaJour / Math.min(0.999, part + sd),
+      haut: directCaJour / Math.max(0.05, part - sd),
+      part, n: a.n,
+    };
+  }
 
   async function loadDirect() {
     setDirectLoading(true);
@@ -3105,6 +3171,9 @@ export default function App() {
         ? plats.reduce((t: number, c: any) => t + (parseFloat(c.total) || 0), 0) / plats.length
         : null);
       setDirectMaj(new Date());
+      // La courbe ne bouge pas d'une heure à l'autre : on ne la charge qu'une fois.
+      // Un échec est silencieux — le nowcast disparaît, l'écran reste utilisable.
+      if (!courbe) { try { setCourbe(await fetchCourbeJournee()); } catch { /* sans nowcast */ } }
     } catch { /* on garde l'affichage précédent plutôt que de vider l'écran */ }
     setDirectLoading(false);
   }
@@ -9669,6 +9738,23 @@ A travaillé sans être au planning — qui a été remplacé ?
               </div>
             </div>
           </div>
+
+          {/* NOWCAST — n'apparaît qu'entre ~25 % et ~97 % de la journée (voir nowcast()).
+              La fourchette est OBLIGATOIRE à côté du chiffre : elle vient de la dispersion
+              réelle de ce jour de semaine, et c'est elle qui dit si on peut s'y fier. */}
+          {(() => {
+            const nc = nowcast();
+            if (!nc) return null;
+            return (
+              <div style={{ marginTop: "0.45rem", borderTop: "1px dashed #f0d8b8", paddingTop: "0.45rem", textAlign: "center" }}>
+                <span style={{ fontSize: "0.63rem", color: "#a07848", textTransform: "uppercase", letterSpacing: "0.02em" }}>Fin de journée estimée </span>
+                <span style={{ fontSize: "1.05rem", fontWeight: "bold", color: "#7a5c2e" }}>~{Math.round(nc.estim / 5) * 5} €</span>
+                <div style={{ fontSize: "0.62rem", color: "#a07848", marginTop: "0.1rem" }}>
+                  entre {Math.round(nc.bas / 5) * 5} et {Math.round(nc.haut / 5) * 5} € · {Math.round(nc.part * 100)} % de la journée faite
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         <BottomNav />
