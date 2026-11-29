@@ -785,13 +785,22 @@ options avec leur prix (table `commandes_live_options`).**
 `horaires` rate tout le monde : c'est le bug corrigé le 12/08/2026, où une journée
 avec un renfort déclaré s'affichait quand même « complet ».
 
-`CYCLE` dans `App.tsx` porte la rotation fixe sur trois semaines. **Wassim en a été
-retiré** (gérant, 12/08/2026) : il n'apparaît que les jours où il encode ses heures.
-Il reste Abdel, Nabil et Mohammed.
+`CYCLE` dans `App.tsx` porte la rotation fixe. **Wassim en a été retiré** (gérant,
+12/08/2026) : il n'apparaît que les jours où il encode ses heures.
 
-🔴 **À FAIRE — Nabil est encore dans le `CYCLE`** alors qu'il a quitté la société le
-04/11/2026. C'est du code : il faut le retirer, fusionner sur `main` et redéployer.
-Signalé au gérant le 29/11/2026, en attente de sa réponse.
+✅ **Le cycle a été refait le 04/11/2026 et il est à jour : DEUX gérants, Abdel et
+Mohammed, sur DEUX semaines** (et non trois). Point de départ `CYCLE_START_DATE`
+= 2026-11-02. **Nabil n'y figure plus.**
+
+🔴 **CORRECTION DU 29/11/2026.** Ce fichier portait encore « Il reste Abdel, Nabil et
+Mohammed », et j'ai proposé au gérant de retirer Nabil du cycle et de redéployer.
+**C'était inutile : le code était déjà correct, c'est CE FICHIER qui était périmé.**
+Leçon : **vérifier dans `App.tsx` avant d'annoncer qu'un changement de code est
+nécessaire** — la section Horaires de ce fichier n'avait pas suivi la refonte du 04/11.
+
+⚠️ Il reste une occurrence du prénom dans une **liste de secours** (`App.tsx` ~l.2633),
+utilisée seulement si la table `users` ne se charge pas. Sans effet : Nabil garde un
+compte de travailleur, donc son nom vient de la base. Ne pas s'en alarmer.
 
 ### 🔴 Retrait des droits de Nabil — 29/11/2026
 
@@ -802,6 +811,9 @@ le 29/11 (migration `nabil_retrait_droits_admin_et_rotation_courses`) :
 |---|---|---|
 | `users.role` (id 2, Nabil) | `admin` | **`employe`** |
 | `parametres.courses_ordre` | `Moha,Nabil,Abdel` | **`Moha,Abdel`** |
+
+✅ **Le `CYCLE` du planning était déjà à jour** (refait le 04/11), aucun déploiement
+n'a été nécessaire — voir la correction dans la section Module Horaires.
 
 Admins restants : **Abdel (`superadmin`), Mohammed (`admin`)**. Décision du gérant :
 *« enlève les droits à Nabil, laisse étudiant »* — il garde donc un compte de
