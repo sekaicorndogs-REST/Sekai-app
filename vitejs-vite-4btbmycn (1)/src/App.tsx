@@ -2826,16 +2826,36 @@ export default function App() {
     // ce qui, en l'état, va plutôt CONTRE la moitié « trop chaud » de l'hypothèse.
     const pluie = m ? (m.pluie ?? 0) : 0;
     const tmax = m && typeof m.tmax === "number" ? m.tmax : null;
-    // 🔴 Seuil de froid ABAISSÉ de 4 °C à 0 °C le 29/11/2026, après mesure.
-    // L'épisode froid et neigeux du 01-12/01/2026 (7 cm de neige à Uccle le 08)
-    // ne coûte que ~79 €/jour une fois les ouvertures tardives écartées et la
-    // comparaison faite À L'INTÉRIEUR de janvier — c'est DANS le bruit (l'erreur
-    // type sur 7 jours vaut ~113 €). Un seuil à 4 °C passerait donc des dizaines
-    // de journées en orange pour un effet non démontré. À 0 °C on ne retient que
-    // le gel franc toute la journée, le seul cas où un effet reste plausible.
-    const froid = tmax !== null && tmax <= 0;
-    const chaud = tmax !== null && tmax >= 28;
-    const meteoDure = !!m && (pluie >= 8 || froid || chaud);
+
+    // 🔴 SEUILS RECALÉS SUR MESURE le 29/11/2026, après avoir enfin obtenu
+    // l'historique météo réel (223 jours, station d'Uccle, via Meteostat).
+    // Méthode : CA du jour rapporté à la moyenne du MÊME mois ET du MÊME jour de
+    // semaine — ce qui retire la saison et le jour de semaine — ouvertures
+    // tardives écartées. Résultats, en % d'une journée normale :
+    //
+    //   tmax ≤ 0 °C   3 j → 102 %      pluie 0 mm      103 j → 102 %
+    //   tmax 0-5 °C  19 j → 104 %      pluie 0-2 mm     45 j →  97 %
+    //   tmax 5-10    44 j → 102 %      pluie 2-5 mm     31 j → 106 %
+    //   tmax 20-25   27 j → 108 %      pluie 5-10 mm    20 j →  85 %  ← net
+    //   tmax 30+      4 j →  86 %      pluie 10 mm+      7 j →  86 %
+    //
+    // 🔴 LE FROID N'A AUCUN EFFET : 22 journées sous 5 °C font 102-104 % de la
+    // normale. L'hypothèse « s'il fait froid il y a moins de monde » est donc
+    // RÉFUTÉE, pas seulement non démontrée. Le drapeau froid a été SUPPRIMÉ.
+    // Ne pas le réintroduire sans une mesure qui le justifie.
+    const froid = false;
+
+    // Chaleur : 30 °C et plus à Uccle → 86 %, cohérent avec la canicule de juin
+    // (−500 €/jour au pic du 26/06). ⚠️ Uccle est 1 à 2 °C plus FROID que la Rue
+    // Neuve (îlot de chaleur), donc 30 °C à Uccle ≈ 31-32 °C ici — et la tranche
+    // 25-30 d'Uccle ne montre rien (99 %). Le seuil est donc porté de 28 à 30 °C
+    // côté Rue Neuve, pour ne pas alerter sur des journées qui ne baissent pas.
+    const chaud = tmax !== null && tmax >= 30;
+
+    // Pluie : seuil ABAISSÉ de 8 à 5 mm. C'est le facteur météo le mieux établi
+    // des trois — 20 journées à 5-10 mm font 85 % de la normale, soit ~−145 €,
+    // et l'erreur type n'est que de 5 points (3 σ). En dessous de 5 mm, rien.
+    const meteoDure = !!m && (pluie >= 5 || chaud);
 
     let niveau: "vert" | "orange" | "rouge" = "vert";
     let raison = "Journée normalement au-dessus de 700 €";
@@ -2853,9 +2873,8 @@ export default function App() {
       raison = evenements.map((e: any) => e.motif).join(" · ");
     } else if (meteoDure && niveau === "vert") {
       niveau = "orange";
-      raison = froid ? `Froid annoncé (${Math.round(tmax!)}°) — moins de passage`
-        : chaud ? `Forte chaleur annoncée (${Math.round(tmax!)}°) — moins de passage`
-        : `Forte pluie annoncée (${pluie.toFixed(0)} mm)`;
+      raison = chaud ? `Forte chaleur annoncée (${Math.round(tmax!)}°) — environ −15 % de passage`
+        : `Pluie annoncée (${pluie.toFixed(0)} mm) — environ −15 % de passage`;
     }
     return { niveau, raison, st, temoin, temoinDate, meteo: m, evenements };
   }

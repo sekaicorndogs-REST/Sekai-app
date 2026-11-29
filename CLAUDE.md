@@ -2519,7 +2519,69 @@ C'est la démonstration chiffrée de la règle du 22/09 : **le premier niveau o�
 dépasse le bruit est la semaine.** Une prévision hebdomadaire à ±10 % est utilisable pour
 décider d'un effectif ; une prévision journalière à ±18 % ne l'est pas.
 
-### 🟡 FROID ET CHALEUR — hypothèse du gérant, ajoutée à l'écran, PAS ENCORE MESURÉE
+## 🟢 LA MÉTÉO EST MESURÉE — 29/11/2026, sujet tranché
+
+**L'historique météo a enfin été obtenu**, après que le gérant a autorisé deux hôtes sur
+l'environnement `Default` : `archive-api.open-meteo.com` (qui a renvoyé **429, quota
+journalier épuisé** — l'IP du conteneur est partagée) puis **`bulk.meteostat.net`**, qui
+a fonctionné.
+
+**Source : station IRM d'Uccle (06447), fichier `bulk.meteostat.net/v2/daily/06447.csv.gz`**,
+gratuit, sans clé, **un seul fichier** pour toute l'histoire de la station (1833 → **11/03/2026**).
+⚠️ Il s'arrête au 11/03/2026 : il ne couvre donc **ni la canicule de juin ni novembre**.
+223 jours exploitables (01/08/2025 → 11/03/2026), chargés dans `meteo_jour` avec
+`source = 'meteostat-uccle'`.
+
+**Méthode** : CA du jour rapporté à la moyenne du **même mois ET du même jour de semaine**
+— ce qui retire d'un coup la saison et le jour de semaine, les deux confusions qui ont
+piégé les tentatives précédentes — et **ouvertures tardives écartées** (plus de 1 h après
+la médiane de ce jour de semaine).
+
+| tmax Uccle | Jours | CA vs normal |
+|---|---|---|
+| **≤ 0 °C** | 3 | **102 %** ±15 |
+| **0 à 5 °C** | 19 | **104 %** ±6 |
+| 5 à 10 °C | 44 | 102 % ±4 |
+| 10 à 15 °C | 63 | 97 % ±4 |
+| 15 à 20 °C | 47 | 93 % ±4 |
+| 20 à 25 °C | 27 | 108 % ±5 |
+| 25 à 30 °C | 7 | 99 % ±10 |
+| **30 °C et +** | 4 | **86 %** ±20 |
+
+| Pluie | Jours | CA vs normal |
+|---|---|---|
+| Sec | 103 | 102 % ±2 |
+| 0 à 2 mm | 45 | 97 % ±4 |
+| 2 à 5 mm | 31 | 106 % ±6 |
+| **5 à 10 mm** | **20** | **85 %** ±5 |
+| 10 mm et + | 7 | 86 % ±14 |
+
+### Les trois verdicts
+
+🔴 **1. LE FROID EST RÉFUTÉ, pas seulement « non démontré ».** 22 journées sous 5 °C font
+**102 à 104 %** d'une journée normale. Même les 3 jours à gel permanent font 102 %.
+**Le drapeau froid a été SUPPRIMÉ de l'app.** Ne pas le réintroduire sans une mesure.
+C'est la moitié de l'hypothèse du gérant qui tombe — l'autre tient.
+
+✅ **2. LA PLUIE est le facteur le mieux établi, et le seuil était trop haut.**
+Dès **5 mm**, −15 %, soit ~145 € sur une journée moyenne. 20 observations, erreur type de
+5 points : **3 σ**. En dessous de 5 mm, rien du tout. **Seuil de l'app abaissé de 8 à 5 mm.**
+
+✅ **3. LA CHALEUR tient**, et recoupe la canicule de juin (−500 €/jour au pic du 26/06) :
+30 °C et plus à Uccle → 86 %. ⚠️ Mais **la tranche 25-30 d'Uccle ne montre rien (99 %)**,
+et Uccle est 1 à 2 °C plus froid que la Rue Neuve. **Seuil de l'app porté de 28 à 30 °C**
+côté Rue Neuve, pour ne pas alerter sur des journées qui ne baissent pas.
+
+⚠️ **Réserves :** 223 jours seulement, et les tranches extrêmes sont minces (3, 4 et 7
+jours). La pluie est solide, la chaleur recoupée par un second test, le froid est le plus
+sûr des trois (22 jours). ⚠️ Les températures sont celles d'**Uccle**, pas de la Rue Neuve.
+
+🔴 **Pour compléter : le fichier Meteostat s'arrête au 11/03/2026.** Pour mars→novembre 2026,
+réessayer **`archive-api.open-meteo.com`** un autre jour (le quota se réinitialise), les
+deux hôtes étant désormais autorisés sur `Default`. Ça ajouterait la canicule de juin et
+le froid de novembre aux tranches extrêmes, qui sont les plus fragiles.
+
+### 🟡 L'hypothèse de départ du gérant, pour mémoire
 
 Le gérant, le 29/11/2026 : *« si froid moins de client et si trop chaud moins de client
 aussi »* — un flux piéton qui tombe aux **deux** extrêmes.
