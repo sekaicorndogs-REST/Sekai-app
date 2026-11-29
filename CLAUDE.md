@@ -2519,6 +2519,36 @@ C'est la démonstration chiffrée de la règle du 22/09 : **le premier niveau o�
 dépasse le bruit est la semaine.** Une prévision hebdomadaire à ±10 % est utilisable pour
 décider d'un effectif ; une prévision journalière à ±18 % ne l'est pas.
 
+## 🟢 LES CONGÉS SCOLAIRES — le plus gros facteur absent du modèle (29/11/2026)
+
+Trouvé en cherchant comment améliorer les prévisions. **L'effet est plus gros que celui
+de la météo**, et il n'était nulle part dans le dossier.
+
+Dates **FWB** (écoles francophones de Bruxelles) : Toussaint 20-31/10/2025 · Noël
+22/12/2025-02/01/2026 · Carnaval 16-27/02/2026 · Printemps 27/04-08/05/2026.
+Méthode : CA rapporté à la moyenne glissante du même jour de semaine, puis **congé contre
+jours d'école À L'INTÉRIEUR du même mois** (sinon la saison absorbe tout), ouvertures
+tardives écartées.
+
+| Mois | Jours d'école | Congé | Écart |
+|---|---|---|---|
+| Oct 2025 *(Toussaint)* | 102 % | **123 %** | **+21 pts** |
+| Déc 2025 *(Noël)* | 105 % | **135 %** | **+30 pts** |
+| **Fév 2026 *(Carnaval)*** | 104 % | **75 %** | **🔴 −29 pts** |
+| Avr 2026 *(Printemps)* | 117 % | 129 % | +12 pts |
+| Mai 2026 *(Printemps)* | 91 % | **126 %** | **+35 pts** |
+
+**Quatre congés sur cinq valent +12 à +35 points, soit jusqu'à +300 €/jour.**
+🔴 **Et Carnaval fait l'INVERSE, −29 points.** Lecture : à la Toussaint, à Noël et en mai,
+les familles viennent au centre ; au Carnaval, Bruxelles se vide (ski, départs).
+
+🔴 **NE PAS coder un drapeau « congé scolaire » unique — le signe dépend du congé.**
+C'est l'erreur évidente à éviter ici.
+
+⚠️ **Réserve : chaque congé n'est observé qu'UNE fois.** L'amplitude est grande et le
+protocole est propre, mais le signe repose sur une seule occurrence par congé.
+À reconfirmer sur l'année scolaire 2026-2027 — le prochain test est **Noël 2026**.
+
 ## 🟢 LA MÉTÉO EST MESURÉE — 29/11/2026, sujet tranché
 
 **L'historique météo a enfin été obtenu**, après que le gérant a autorisé deux hôtes sur
