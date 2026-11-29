@@ -2851,9 +2851,9 @@ export default function App() {
 
   /**
    * Les cinq briques multiplicatives du modèle, sans la météo, sans le témoin et
-   * sans la traîne. Sert à DEUX choses : l'estimation d'un jour à venir, et la
-   * mesure de l'écart d'un jour passé — il faut la même règle des deux côtés,
-   * sinon la traîne mesurerait un écart à autre chose qu'au modèle.
+   * sans le témoin. Elle était partagée avec l'effet de traîne, retiré depuis ;
+   * elle reste isolée ici parce que c'est le cœur multiplicatif du modèle et que
+   * l'avoir à part rend les briques lisibles une par une.
    */
   function baseAttendue(dateStr: string) {
     const dow = new Date(dateStr + "T12:00:00").getDay();
@@ -2884,34 +2884,6 @@ export default function App() {
     const n = coefNoel(dateStr);
     if (valeur !== null) valeur = valeur * cTend * cSaison * cPaie * n.coef;
     return { valeur, cTend, cSaison, cPaie, cNoel: n.coef, noelNom: n.nom };
-  }
-
-  /**
-   * EFFET DE TRAÎNE : ce que les jours précédents disent du jour demandé.
-   * Renvoie null dès qu'une condition n'est pas remplie — mieux vaut pas de
-   * correction qu'une correction fondée sur une journée aberrante.
-   */
-  function traine(dateStr: string): { coef: number } | null {
-    const res = (decalage: number): number | null => {
-      const d = new Date(dateStr + "T12:00:00");
-      d.setDate(d.getDate() - decalage);
-      const k = isoLocal(d);
-      const reel = caParDate[k];
-      if (!reel) return null;
-      // 🔴 Un jour à incident (manif du 23/11 à 307 €) ne doit JAMAIS servir
-      //    d'entrée : la traîne répéterait l'incident le lendemain.
-      if (joursSpeciaux.some((j: any) => String(j.date) === k)) return null;
-      const attendu = baseAttendue(k).valeur;
-      if (!attendu || attendu <= 0) return null;
-      return reel / attendu - 1;
-    };
-    const r1 = res(1);
-    if (r1 === null) return null;         // sans la veille, pas de traîne
-    const r2 = res(2);
-    const brut = 0.30 * r1 + (r2 !== null ? 0.10 * r2 : 0);
-    // Garde-fou : une correction de plus de ±20 % viendrait forcément d'une
-    // journée aberrante qu'on n'a pas su écarter.
-    return { coef: 1 + Math.max(-0.2, Math.min(0.2, brut)) };
   }
 
   /** Tout ce que l'écran affiche pour une journée. Aucun CA prédit. */
@@ -2998,8 +2970,7 @@ export default function App() {
     const facteurs: { nom: string; sens: "+" | "-" | "0" }[] = [];
 
     // Briques 1 à 5 : jour de semaine × tendance × saison × paie × Noël.
-    // Le calcul vit dans `baseAttendue()` parce que l'effet de traîne en a besoin
-    // lui aussi, pour mesurer l'écart des jours passés à CE MÊME modèle.
+    // Le calcul vit dans `baseAttendue()` : c'est le cœur multiplicatif du modèle.
     const b = baseAttendue(dateStr);
     let estim: number | null = b.valeur;
 
@@ -3024,29 +2995,15 @@ export default function App() {
       facteurs.push({ nom: chaud ? `chaleur ${Math.round(tmax!)}°` : `pluie ${pluie.toFixed(0)} mm`, sens: "-" });
     }
 
-    // 6. EFFET DE TRAÎNE — mesuré le 29/11/2026 sur 420 jours : l'écart d'une
-    //    journée à sa norme est corrélé à 0,51 avec celui de la veille, et à 0,35
-    //    avec l'avant-veille. Si hier a fait +20 % au-dessus de sa norme,
-    //    aujourd'hui tend à faire +10 %.
-    //
-    //    💡 Son intérêt n'est pas le gain brut (~−15 % d'erreur) mais le fait qu'il
-    //    capte CE QU'ON N'A PAS IDENTIFIÉ : vague de froid, chantier dans la rue,
-    //    concurrent, Ramadan, approche de Noël… tout ce qui dure plus d'un jour
-    //    laisse sa trace dans la veille sans qu'on ait à nommer la cause.
-    //
-    //    ⚠️ Les poids sont VOLONTAIREMENT plus faibles que la théorie (0,45 et 0,12
-    //    par la régression AR(2)) : la corrélation a été mesurée contre une simple
-    //    moyenne glissante, alors qu'ici la base est déjà corrigée de la saison, du
-    //    cycle de paie et de Noël. Une partie de l'autocorrélation est donc déjà
-    //    expliquée ailleurs, et la reprendre en entier compterait deux fois.
-    const tr = traine(dateStr);
-    if (estim !== null && tr) {
-      estim *= tr.coef;
-      if (tr.coef <= 0.95) facteurs.push({ nom: "jours précédents en dessous", sens: "-" });
-      else if (tr.coef >= 1.05) facteurs.push({ nom: "jours précédents au-dessus", sens: "+" });
-    }
+    // 🔴 L'EFFET DE TRAÎNE A ÉTÉ RETIRÉ le 29/11/2026, à la demande du gérant :
+    //    « j'arrive pas à trouver ça pertinent ». Il avait été codé le même jour
+    //    (0,30 × l'écart de la veille + 0,10 × l'avant-veille, borné à ±20 %), sur
+    //    une corrélation mesurée de 0,51 avec la veille sur 420 jours.
+    //    La mesure reste au `journal` si le sujet revient un jour, mais
+    //    NE PAS LE RÉINTRODUIRE sans que le gérant le redemande : c'est une
+    //    décision, pas un oubli.
 
-    // 7. Témoin de l'an passé, à 25 % et jamais plus.
+    // 6. Témoin de l'an passé, à 25 % et jamais plus.
     if (estim !== null && temoin !== null) estim = 0.75 * estim + 0.25 * temoin;
 
     // 7. Un événement annoncé coûte −478 € en moyenne, 5 fois sur 5 dans le même
