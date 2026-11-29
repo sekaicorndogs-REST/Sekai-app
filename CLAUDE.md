@@ -2456,6 +2456,75 @@ risque, oui ; un chiffre, non.
 4 dimanches sur 5 sont sous 700 €, et c'est structurel, sans besoin de météo ni de
 témoin. Le samedi quasi jamais (2 fois sur 52).
 
+### 🔴 À COMBIEN D'EUROS PRÈS PEUT-ON PRÉVOIR ? — mesuré le 29/11/2026
+
+Question du gérant. **Test en aveugle** : chaque jour prédit uniquement avec ce qu'on
+savait **avant** lui (moyennes glissantes sur les 364 jours précédents, jamais le futur).
+**122 jours testés** — la fenêtre où un témoin à −364 jours existe.
+
+| Modèle | Erreur moyenne/jour |
+|---|---|
+| Moyenne générale (ne rien savoir) | ±282 € |
+| **L'an passé SEUL** | **±236 €** |
+| Jour de semaine seul | ±207 € |
+| Jour de semaine ajusté de la tendance récente | ±189 € |
+| **+ 25 % de témoin (le meilleur)** | **±178 €** |
+
+🔴 **L'AN PASSÉ SEUL EST PIRE QUE DE SIMPLEMENT SAVOIR QUEL JOUR ON EST** (236 € contre
+207 €). Il n'apporte quelque chose qu'en petite dose (25 %) ajouté au reste : 189 → 178 €,
+soit **11 € sur 178**. C'est la confirmation chiffrée de la règle déjà posée : le témoin
+est indicatif, il ne pilote rien.
+
+⚠️ **Le meilleur modèle possible reste mauvais à l'échelle du jour** : seulement **30 %
+des jours tombent à ±100 € près**, 63 % à ±200 €. **Ne jamais afficher un CA prédit
+journalier** — cette mesure est la preuve, pas une opinion.
+
+### 🟢 LES ÉVÉNEMENTS SONT LE SEUL VRAI GISEMENT — et ils sont tous négatifs
+
+| | Erreur du modèle |
+|---|---|
+| Jours normaux | ±176 € |
+| **Jours avec un événement** | **±478 €** |
+
+Les 5 jours à événement de la fenêtre, **tous en dessous du prévu, sans exception** :
+
+| Jour | Réel | Prévu | Écart | Cause |
+|---|---|---|---|---|
+| mer 26/08 | 663 € | 1 055 € | **−392 €** | fuite d'eau |
+| sam 17/10 | 1 459 € | 1 787 € | **−328 €** | manif dégénérée, métros fermés |
+| **ven 23/10** | 464 € | 1 068 € | **−604 €** | **tempête Austen, alerte orange vent** |
+| sam 24/10 | 973 € | 1 635 € | **−662 €** | grève et manif |
+| mer 11/11 | 549 € | 953 € | **−404 €** | férié (Armistice) |
+
+**Moyenne −478 €, cinq fois sur cinq dans le même sens.** C'est le signal le plus fort
+et le plus régulier de tout le dossier sur cette question.
+
+🔴 **Et 4 des 5 étaient CONNAISSABLES À L'AVANCE** : la manif, la grève, le férié et
+l'alerte tempête. Seule la fuite d'eau ne l'était pas. **C'est exactement ce que fait la
+veille du lundi, et c'est là que se trouve sa valeur : ~480 € par occurrence.**
+À comparer aux 11 € que rapporte le témoin de l'année passée.
+
+💡 La tempête Austen prouve au passage que **la météo compte quand elle est extrême**
+(−604 €). Ce qu'on ne sait pas, c'est si la pluie ordinaire compte — voir ci-dessous.
+
+### La SEMAINE est prévisible, le JOUR ne l'est pas
+
+| Maille | Erreur moyenne |
+|---|---|
+| Un jour | ±178 € sur ~980 €, soit **18 %** |
+| **Une semaine** (17 semaines complètes) | **±624 € sur 6 869 €, soit 9,6 %** |
+
+Ramenée au jour, l'erreur hebdomadaire vaut **±89 €, la moitié de l'erreur journalière**.
+C'est la démonstration chiffrée de la règle du 22/09 : **le premier niveau où le signal
+dépasse le bruit est la semaine.** Une prévision hebdomadaire à ±10 % est utilisable pour
+décider d'un effectif ; une prévision journalière à ±18 % ne l'est pas.
+
+⚠️ **L'apport de la météo ORDINAIRE n'est PAS mesuré.** `archive-api.open-meteo.com` est
+bloqué par le proxy sortant (HTTP 000), et cette session ne peut pas changer
+d'environnement. Pour le tester il faut **ajouter cet hôte à l'environnement `Sekai-app`**
+(Paramètres) puis démarrer une session dessus. Marge de progression maximale : les ±176 €
+d'erreur des jours normaux, dont la météo n'expliquera qu'une part.
+
 ### 🟢 L'onglet « La semaine » — construit le 29/11/2026
 
 **Horaires → La semaine**, réservé aux admins. Il réutilise la vue `week` de
