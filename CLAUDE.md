@@ -2456,6 +2456,44 @@ risque, oui ; un chiffre, non.
 4 dimanches sur 5 sont sous 700 €, et c'est structurel, sans besoin de météo ni de
 témoin. Le samedi quasi jamais (2 fois sur 52).
 
+### 🟢 L'onglet « La semaine » — construit le 29/11/2026
+
+**Horaires → La semaine**, réservé aux admins. Il réutilise la vue `week` de
+`App.tsx`, qui existait mais n'était branchée sur aucun onglet. Pour chaque jour
+de la semaine en cours : un **feu de risque**, la moyenne du jour de semaine avec
+son écart-type, le CA de l'an passé, la météo, et l'effectif prévu/cible déjà
+présent.
+
+🔴 **L'écran n'affiche JAMAIS un CA prédit**, et une carte d'en-tête le dit à
+l'utilisateur. Avec ±300 € d'écart par jour, un chiffre prédit serait faux par
+construction. Ne pas « améliorer » l'écran en y ajoutant une prévision chiffrée.
+
+Le feu vient de **deux sources seulement** :
+- le **jour de semaine**, recalculé depuis `ventes` sur les 365 derniers jours
+  (pas codé en dur, pour qu'il suive la réalité) : rouge au-delà de 60 % de jours
+  sous 700 €, orange au-delà de 30 % ;
+- les **événements de `jours_speciaux`**, qui passent le jour en rouge et priment
+  sur la statistique — c'est la seule information réellement nouvelle de l'écran.
+
+Le CA de l'an passé est affiché **à titre indicatif et ne pèse pas dans le feu**
+(il se trompe 57 % du temps). La météo ne peut que faire passer un vert en orange,
+sur forte pluie (≥ 8 mm) ou gel permanent (≤ 2 °C).
+
+**Météo : Open-Meteo, gratuit, sans clé, appelé depuis le NAVIGATEUR** — donc
+aucun secret, aucune config serveur, rien à autoriser côté Supabase.
+⚠️ `timezone=Europe/Brussels` est obligatoire dans l'URL, sinon les dates
+reviennent en UTC et décalent d'un jour. ⚠️ Open-Meteo ne couvre que J à J+6 :
+les jours déjà passés de la semaine n'ont pas de météo, c'est normal.
+⚠️ Le parseur lit **`weather_code` ET `weathercode`** : Open-Meteo a renommé le
+champ et sert encore les deux. Sans ça la météo resterait vide **sans erreur**,
+invisible depuis le magasin. Ne pas simplifier ce point.
+
+⚠️ **Non vérifié à l'écran** : le proxy sortant bloque `api.open-meteo.com`, et
+cette session n'a pas pu basculer sur l'environnement `Sekai-app`
+(`switchable_by_you: false` — un changement d'environnement demande une session
+démarrée dessus). Le build et le typage passent, la logique statistique est
+contre-vérifiée en SQL, mais **le rendu réel reste à confirmer par le gérant**.
+
 ⚠️ **« Mettre juste un employé » rouvre une règle que le gérant a posée lui-même** :
 *« 2 personnes tous les jours, 3 le samedi, sans exception »* (12/08, réaffirmée le
 13/09), et le 25/09 a montré qu'une personne seule ne tient 1 025 € **qu'en coupant

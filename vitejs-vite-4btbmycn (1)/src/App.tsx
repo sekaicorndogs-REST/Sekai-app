@@ -552,6 +552,54 @@ async function deleteJourSpecial(id: number) {
   if (!res.ok) throw new Error("Delete jour_special failed");
 }
 
+// ── MÉTÉO (Open-Meteo) ─────────────────────────────────────
+// Gratuit, sans clé, sans compte. Appelé depuis le NAVIGATEUR : aucun secret à
+// stocker, aucune configuration serveur, et donc rien à autoriser côté Supabase.
+// `timezone=Europe/Brussels` est indispensable — sinon les dates renvoyées sont
+// en UTC et décalent d'un jour, le même piège que les horodatages de `ventes`.
+// Open-Meteo ne donne que d'aujourd'hui à J+6 : les jours déjà passés de la
+// semaine en cours n'ont pas de météo, et c'est normal (affichés « — »).
+async function fetchMeteo() {
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=50.8466&longitude=4.3528"
+    + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
+    + "&timezone=Europe%2FBrussels&forecast_days=7";
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Fetch meteo failed");
+  const j = await res.json();
+  const d = j?.daily || {};
+  // Open-Meteo a renommé `weathercode` en `weather_code` et sert encore les deux
+  // selon la version. On lit les deux : sinon la météo resterait vide SANS erreur,
+  // ce qui est le pire des cas (invisible et indiagnosticable depuis le magasin).
+  const codes = d.weather_code || d.weathercode || [];
+  const out: Record<string, any> = {};
+  (d.time || []).forEach((jour: string, i: number) => {
+    out[jour] = {
+      tmax: d.temperature_2m_max?.[i],
+      tmin: d.temperature_2m_min?.[i],
+      pluie: d.precipitation_sum?.[i],
+      code: codes[i],
+    };
+  });
+  return out;
+}
+
+/** Libellé court d'un code météo WMO, pour l'afficher sans dépendre d'icônes. */
+function meteoLabel(code: number): string {
+  // Code absent : on ne devine pas. Sans ce garde-fou, `undefined` tombait dans
+  // le dernier `return` et affichait « orage » sur une journée sans donnée.
+  if (typeof code !== "number" || !isFinite(code)) return "météo inconnue";
+  if (code === 0) return "☀️ dégagé";
+  if (code <= 2) return "🌤️ peu nuageux";
+  if (code === 3) return "☁️ couvert";
+  if (code <= 48) return "🌫️ brouillard";
+  if (code <= 57) return "🌧️ bruine";
+  if (code <= 67) return "🌧️ pluie";
+  if (code <= 77) return "🌨️ neige";
+  if (code <= 82) return "🌧️ averses";
+  if (code <= 86) return "🌨️ averses de neige";
+  return "⛈️ orage";
+}
+
 // ── DOCUMENTS API ──────────────────────────────────────────
 // Liste sans le fichier (léger)
 async function fetchDocumentsMeta() {
@@ -1414,6 +1462,7 @@ export default function App() {
   const [statsTheme, setStatsTheme] = useState<"mois"|"ca"|"panier"|"produits"|"finance">("mois");
   const [moisChoisi, setMoisChoisi] = useState(""); // "" = dernier mois disponible
   const [joursSpeciaux, setJoursSpeciaux] = useState<any[]>([]);
+  const [meteo, setMeteo] = useState<Record<string, any>>({});
   const [jourSpecialDate, setJourSpecialDate] = useState("");
   const [jourSpecialMotif, setJourSpecialMotif] = useState("greve");
   const [showAddPeriode, setShowAddPeriode] = useState(false);
@@ -2637,6 +2686,110 @@ export default function App() {
 
   function effectifCible(dateStr) {
     return getPlanDay(dateStr) === 5 ? 3 : 2;
+  }
+
+  // ── PRÉVISION DE LA SEMAINE ──────────────────────────────
+  // Sert l'onglet « La semaine ». Trois règles posées le 29/11/2026, chacune
+  // mesurée sur `ventes` avant d'écrire une ligne de code :
+  //
+  //  1. 🔴 ON N'AFFICHE JAMAIS UN CA PRÉDIT. L'écart-type d'une journée est de
+  //     ~270 à 350 € selon le jour : annoncer « mercredi : 780 € » est faux par
+  //     construction. On affiche un NIVEAU de risque et les faits qui le portent.
+  //  2. 🔴 Le témoin de l'année passée (date − 364, qui garde le jour de semaine)
+  //     PRÉDIT MAL : corrélation 0,67, mais quand 2025 était sous 700 €, 2026 ne
+  //     l'est qu'à 43 % (taux de base 23 %) — il se trompe 57 % du temps. Il est
+  //     donc affiché à titre indicatif et ne pèse PAS dans le niveau de risque.
+  //  3. ✅ Ce qui prédit vraiment, c'est le JOUR DE SEMAINE : dimanche 80 % des
+  //     jours sous 700 €, samedi 4 %. Recalculé ici depuis les données plutôt que
+  //     codé en dur, pour que le chiffre suive la réalité.
+
+  /** Date locale d'un objet Date au format YYYY-MM-DD, sans passer par l'UTC. */
+  function isoLocal(d: Date): string {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")
+      + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  /** CA bornes par date, toutes dates confondues. `dateVente` applique la bonne
+   *  convention d'heure selon l'origine de la ligne (import ou webhook). */
+  const caParDate = useMemo(() => {
+    const m: Record<string, number> = {};
+    ventes.forEach((v: any) => {
+      const k = isoLocal(dateVente(v));
+      m[k] = (m[k] || 0) + (parseFloat(v.prix) || 0);
+    });
+    return m;
+  }, [ventes]);
+
+  /** Par jour de semaine (0 = dimanche) sur les 365 derniers jours mesurés :
+   *  moyenne, écart-type et part des journées sous 700 € aux bornes. */
+  const statsJourSemaine = useMemo(() => {
+    const dates = Object.keys(caParDate).sort();
+    if (!dates.length) return null;
+    const fin = dates[dates.length - 1];
+    const debut = new Date(fin + "T12:00:00");
+    debut.setDate(debut.getDate() - 364);
+    const debutStr = isoLocal(debut);
+    const seaux: Record<number, number[]> = {};
+    dates.filter(d => d >= debutStr).forEach(d => {
+      const dow = new Date(d + "T12:00:00").getDay();
+      (seaux[dow] = seaux[dow] || []).push(caParDate[d]);
+    });
+    const out: Record<number, { n: number; moyenne: number; sigma: number; pctBas: number }> = {};
+    Object.entries(seaux).forEach(([dow, vals]) => {
+      const n = vals.length;
+      const moyenne = vals.reduce((a, b) => a + b, 0) / n;
+      const variance = vals.reduce((a, b) => a + (b - moyenne) ** 2, 0) / Math.max(1, n - 1);
+      out[Number(dow)] = {
+        n,
+        moyenne,
+        sigma: Math.sqrt(variance),
+        pctBas: (100 * vals.filter(v => v < 700).length) / n,
+      };
+    });
+    return out;
+  }, [caParDate]);
+
+  /** Tout ce que l'écran affiche pour une journée. Aucun CA prédit. */
+  function previsionJour(dateStr: string) {
+    const dow = new Date(dateStr + "T12:00:00").getDay();
+    const st = statsJourSemaine?.[dow] || null;
+
+    // Témoin : la même date l'année passée, décalée de 364 jours pour tomber sur
+    // le même jour de semaine. Indicatif seulement (voir la règle 2 ci-dessus).
+    const t = new Date(dateStr + "T12:00:00");
+    t.setDate(t.getDate() - 364);
+    const temoinDate = isoLocal(t);
+    const temoin = caParDate[temoinDate] ?? null;
+
+    const evenements = joursSpeciaux.filter((j: any) => String(j.date) === dateStr);
+    const m = meteo[dateStr] || null;
+    // Météo dure : forte pluie sur la journée, ou gel permanent. Les deux ont
+    // coïncidé avec des creux réels (l'épisode de froid du 22-28/11/2026).
+    const meteoDure = !!m && ((m.pluie ?? 0) >= 8 || (m.tmax ?? 99) <= 2);
+
+    let niveau: "vert" | "orange" | "rouge" = "vert";
+    let raison = "Journée normalement au-dessus de 700 €";
+    if (st && st.pctBas >= 60) {
+      niveau = "rouge";
+      raison = `${Math.round(st.pctBas)} % des ${st.n} derniers ${jourNomCourt(dow)}s sont sous 700 €`;
+    } else if (st && st.pctBas >= 30) {
+      niveau = "orange";
+      raison = `${Math.round(st.pctBas)} % des ${st.n} derniers ${jourNomCourt(dow)}s sont sous 700 €`;
+    }
+    // Un événement annoncé prime sur la statistique : c'est la seule information
+    // vraiment nouvelle de l'écran, le reste est structurel et connu d'avance.
+    if (evenements.length) {
+      niveau = "rouge";
+      raison = evenements.map((e: any) => e.motif).join(" · ");
+    } else if (meteoDure && niveau === "vert") {
+      niveau = "orange";
+      raison = (m.pluie ?? 0) >= 8 ? "Forte pluie annoncée" : "Gel annoncé toute la journée";
+    }
+    return { niveau, raison, st, temoin, temoinDate, meteo: m, evenements };
+  }
+
+  function jourNomCourt(dow: number) {
+    return ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][dow];
   }
   /** Les trois personnes du cycle fixe, déduites du cycle lui-même. */
   const GERANTS_FIXES = Array.from(new Set(CYCLE.flatMap(sem => Object.values(sem).flat())))
@@ -3992,8 +4145,8 @@ export default function App() {
             </div>
           </div>
           <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-            {[{id:"heures",label:"Calendrier",Icon:Calendar},{id:"events",label:"Events",Icon:PartyPopper},{id:"stats",label:"Stats",Icon:TrendingUp},...(isAdmin?[{id:"suivi",label:"Suivi",Icon:Star},{id:"fermeture",label:"Fermeture",Icon:Lock}]:[])].map(tab => (
-              <button key={tab.id} onClick={() => { if (tab.id === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); } else { setHoraireView(tab.id); if (tab.id === "suivi") loadAmendes(); if (tab.id === "heures") { fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "events") loadEventWorkers(); } }}
+            {[{id:"heures",label:"Calendrier",Icon:Calendar},...(isAdmin?[{id:"week",label:"La semaine",Icon:CalendarDays}]:[]),{id:"events",label:"Events",Icon:PartyPopper},{id:"stats",label:"Stats",Icon:TrendingUp},...(isAdmin?[{id:"suivi",label:"Suivi",Icon:Star},{id:"fermeture",label:"Fermeture",Icon:Lock}]:[])].map(tab => (
+              <button key={tab.id} onClick={() => { if (tab.id === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); } else { setHoraireView(tab.id); if (tab.id === "suivi") loadAmendes(); if (tab.id === "heures") { fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "events") loadEventWorkers(); if (tab.id === "week") { if (!ventes.length) loadVentes(); fetchMeteo().then(setMeteo).catch(() => { /* la météo est un bonus, l'écran marche sans */ }); } } }}
                 style={{ background: horaireView === tab.id ? "#e8213a" : "#fff", color: horaireView === tab.id ? "#fff" : "#a07848", border: `1px solid ${horaireView === tab.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", flexShrink: 0, whiteSpace: "nowrap", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
                 <tab.Icon size={14} /> {tab.label}
               </button>
@@ -4239,6 +4392,21 @@ export default function App() {
           {/* WEEK VIEW */}
           {horaireView === "week" && (
             <div>
+              {/* Ce que l'écran sait et ce qu'il ne sait pas. Volontairement
+                  affiché en tête : sans cette phrase, un feu orange se lit comme
+                  une prévision de CA, ce qu'il n'est pas. */}
+              <div style={{ background: "#141414", border: "1px solid #1e1e1e", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
+                <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.4rem" }}>
+                  RISQUE DE JOURNÉE SOUS 700 €
+                </div>
+                <div style={{ color: "#8a7a68", fontSize: "0.68rem", lineHeight: 1.5 }}>
+                  Le niveau vient du <b style={{ color: "#f0d8b8" }}>jour de semaine</b> (dimanche 80 % sous 700 €,
+                  samedi 4 %) et des <b style={{ color: "#f0d8b8" }}>événements annoncés</b>. Le chiffre de l'an
+                  passé est indiqué pour information : il se trompe 57 % du temps, il ne compte pas dans le niveau.
+                  <br />
+                  Aucun CA n'est prédit — l'écart d'une journée à l'autre est de ±300 €.
+                </div>
+              </div>
               {/* Légende : qui travaille cette semaine, et sa couleur. */}
               {(() => {
                 const gens = Array.from(new Set([
@@ -4311,6 +4479,25 @@ export default function App() {
                         }} style={{ background: "#e8213a", border: "none", color: "#fff", borderRadius: "50%", width: "1.8rem", height: "1.8rem", cursor: "pointer", fontSize: "1.1rem", fontWeight: "bold", display: "flex", alignItems: "center", justifyContent: "center" }}>+</button>
                       )}
                     </div>
+                    {/* Prévision du jour : niveau de risque, témoin de l'année
+                        passée (indicatif), météo. Jamais un CA prédit. */}
+                    {(() => {
+                      const p = previsionJour(dateStr);
+                      const col = p.niveau === "rouge" ? "#e8213a" : p.niveau === "orange" ? "#f5a623" : "#4caf50";
+                      const pastille = p.niveau === "rouge" ? "🔴" : p.niveau === "orange" ? "🟠" : "🟢";
+                      return (
+                        <div style={{ background: col + "12", border: `1px solid ${col}44`, borderRadius: "9px", padding: "0.55rem 0.7rem", marginBottom: "0.5rem" }}>
+                          <div style={{ color: col, fontSize: "0.74rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "5px" }}>
+                            <span>{pastille}</span><span>{p.raison}</span>
+                          </div>
+                          <div style={{ color: "#8a7a68", fontSize: "0.68rem", marginTop: "0.35rem", display: "flex", gap: "0.8rem", flexWrap: "wrap" }}>
+                            {p.st && <span>Moyenne {jourNomCourt(new Date(dateStr + "T12:00:00").getDay())} <b style={{ color: "#f0d8b8" }}>{Math.round(p.st.moyenne)} €</b> <span style={{ opacity: 0.7 }}>± {Math.round(p.st.sigma)} €</span></span>}
+                            {p.temoin !== null && <span title={`Le ${p.temoinDate}, même jour de semaine`}>L'an passé <b style={{ color: "#f0d8b8" }}>{Math.round(p.temoin)} €</b></span>}
+                            {p.meteo && <span>{meteoLabel(p.meteo.code)}{typeof p.meteo.tmax === "number" ? ` ${Math.round(p.meteo.tmax)}°` : ""} <span style={{ opacity: 0.7 }}>· {(p.meteo.pluie ?? 0).toFixed(1)} mm</span></span>}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {/* Abdel seul peut désigner qui s'est fait remplacer. Proposé
                         uniquement les jours où il y a plus de monde que prévu et
                         qu'aucun remplacement n'a encore été noté. */}
