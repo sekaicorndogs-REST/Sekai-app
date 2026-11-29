@@ -2849,6 +2849,46 @@ session dessus. Un appel réseau du navigateur n'est donc testable que par le
 gérant ; le contourner en rendant le code tolérant (ici lire `weather_code` ET
 `weathercode`) est ce qui a évité un aller-retour.
 
+### 🟢 Les journées sous 750 € sont signalées — ajouté le 29/11/2026
+
+**Demande du gérant**, après qu'il a objecté que mon estimation du dimanche 29/11 semblait
+trop optimiste malgré la pluie. En reconstruisant l'estimation j'avais **oublié deux
+facteurs sur dix** (le cycle de paie et l'absence d'ouverture avancée) — c'est cet oubli
+qui a motivé la fonctionnalité : **une liste de facteurs pour qu'aucun ne passe à la
+trappe**, pas un CA annoncé.
+
+`previsionJour()` combine désormais, dans cet ordre :
+
+| # | Facteur | Effet | Solidité |
+|---|---|---|---|
+| 1 | Jour de semaine (365 j) | base | ✅ ~51 obs./jour |
+| 2 | Tendance des **4 derniers** mêmes jours | ratio **borné à ±30 %** | ⚠️ 4 obs. |
+| 3 | **Saison du mois** (`saisonnalite` / moyenne annuelle) | déc. ×1,13, janv. ×0,9 | ✅ |
+| 4 | Cycle de paie | 01-05 +6,5 % · 06-10 +3,3 % · **11-15 −8,8 %** · 16-20 −2 % · **21-25 −7,2 %** · **26-fin +7,4 %** | ⚠️ 8/12 mois |
+| 5 | Pluie ≥ 5 mm **ou** ≥ 30 °C | ×0,85 | ✅ 3σ |
+| 6 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
+| 7 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
+
+🔴 **Le montant n'est JAMAIS affiché**, et la règle « aucun CA prédit » tient toujours :
+l'écran écrit « ⚠️ Prévision sous 750 € » puis la liste des facteurs. L'erreur journalière
+du meilleur modèle est de ±178 €, donc un chiffre serait faux par construction.
+**Ne pas « améliorer » l'écran en affichant l'euro.**
+
+🔴 **Le bornage ±30 % de la brique n°2 n'est pas cosmétique** : sans lui, le lundi 23/11
+(manif, 307 €) tirerait toutes les estimations de lundi vers le bas pendant un mois.
+De même, **la brique n°3 est indispensable** : sans elle, décembre (1 009 €/j aux bornes
+en 2025) serait estimé comme un mois moyen (893 €/j) et l'écran signalerait des journées
+creuses qui n'en sont pas.
+
+⚠️ **Le seuil est à 750 € et non au seuil de rentabilité** (856 €) : au-dessus de 750 €,
+l'estimation n'apporte rien et le bandeau s'afficherait six jours sur sept.
+
+**Premières sorties (30/11 → 13/12/2026)** : 4 jours signalés sur 14 — **lun 30/11
+(699 €)**, **dim 06/12 (491 €)**, **mer 09/12 (748 €, pluie 6,6 mm)**, **dim 13/12
+(538 €)**. Les deux samedis sortent à ~1 735 €. ⚠️ Le samedi est le chiffre le plus
+fragile : tendance récente à 1 694 € contre témoin à 914 €, les deux briques se
+contredisent du simple au double.
+
 **Navigation** : flèches `‹ ›` et bouton « Auj. ». `getWeekDates(offset)` ne sert
 qu'à cette vue, le Calendrier n'est pas affecté. La météo est demandée sur
 **14 jours** pour couvrir la semaine prochaine en entier (avec 7, le dimanche
