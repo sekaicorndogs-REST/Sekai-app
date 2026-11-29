@@ -2837,16 +2837,19 @@ export default function App() {
    * ⚠️ UN SEUL DÉCEMBRE OBSERVÉ, 7 journées par tranche. L'amplitude est grande
    * (0,74 → 1,33) et la progression est monotone, ce qui rassure, mais le signe
    * comme la taille reposent sur une seule année.
+   *
+   * 🔴 DÉSACTIVÉE LE 29/11/2026, À LA DEMANDE DU GÉRANT. Il a trouvé les prévisions
+   * du début décembre trop basses — le mercredi 02/12 tombait à 755 € contre 925 €
+   * sans la brique — et a demandé de revenir à l'état précédent. **C'est une
+   * décision, pas un oubli : ne pas la réactiver sans qu'il le redemande.**
+   *
+   * Les coefficients mesurés sont CONSERVÉS ci-dessous, parce qu'ils seront
+   * recalés sur DEUX décembres début janvier 2027 (voir les Points ouverts de
+   * CLAUDE.md). S'ils se confirment, on en reparlera avec deux années au lieu d'une :
+   *   1-7 déc 0,743 · 8-14 déc 0,922 · 15-21 déc 1,079 · 22-25 déc 1,325 · 26-31 déc 1,083
    */
-  function coefNoel(dateStr: string): { coef: number; nom: string } {
-    if (Number(dateStr.slice(5, 7)) !== 12) return { coef: 1, nom: "" };
-    const jour = Number(dateStr.slice(8, 10));
-    const versNoel = 25 - jour;                       // 24 le 1er décembre, 0 le 25
-    if (versNoel >= 18) return { coef: 0.743, nom: "début décembre, loin de Noël" };
-    if (versNoel >= 11) return { coef: 0.922, nom: "Noël encore loin" };
-    if (versNoel >= 4) return { coef: 1.079, nom: "approche de Noël" };
-    if (versNoel >= 0) return { coef: 1.325, nom: "derniers jours avant Noël" };
-    return { coef: 1.083, nom: "entre Noël et Nouvel An" };
+  function coefNoel(_dateStr: string): { coef: number; nom: string } {
+    return { coef: 1, nom: "" };
   }
 
   /**
