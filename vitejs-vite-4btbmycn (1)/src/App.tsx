@@ -562,7 +562,10 @@ async function deleteJourSpecial(id: number) {
 async function fetchMeteo() {
   const url = "https://api.open-meteo.com/v1/forecast?latitude=50.8466&longitude=4.3528"
     + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
-    + "&timezone=Europe%2FBrussels&forecast_days=7";
+    // 14 jours et non 7 : il faut couvrir la SEMAINE PROCHAINE en entier. Avec 7
+    // jours, un dimanche prochain consulté un dimanche tombait hors fenêtre et
+    // restait vide. Open-Meteo accepte jusqu'à 16.
+    + "&timezone=Europe%2FBrussels&forecast_days=14";
   const res = await fetch(url);
   if (!res.ok) throw new Error("Fetch meteo failed");
   const j = await res.json();
@@ -1463,6 +1466,8 @@ export default function App() {
   const [moisChoisi, setMoisChoisi] = useState(""); // "" = dernier mois disponible
   const [joursSpeciaux, setJoursSpeciaux] = useState<any[]>([]);
   const [meteo, setMeteo] = useState<Record<string, any>>({});
+  // Semaine affichée dans l'onglet « La semaine ». 0 = en cours, 1 = la prochaine.
+  const [weekOffset, setWeekOffset] = useState(0);
   const [jourSpecialDate, setJourSpecialDate] = useState("");
   const [jourSpecialMotif, setJourSpecialMotif] = useState("greve");
   const [showAddPeriode, setShowAddPeriode] = useState(false);
@@ -2987,11 +2992,13 @@ export default function App() {
     return year + "-" + month + "-" + day;
   }
 
-  function getWeekDates() {
+  /** Les 7 dates d'une semaine, lundi → dimanche. `offset` en semaines :
+   *  0 = la semaine en cours, 1 = la suivante, −1 = la précédente. */
+  function getWeekDates(offset: number = 0) {
     const today = new Date();
     const dow = today.getDay();
     const monday = new Date(today);
-    monday.setDate(today.getDate() - (dow === 0 ? 6 : dow - 1));
+    monday.setDate(today.getDate() - (dow === 0 ? 6 : dow - 1) + offset * 7);
     return Array.from({length: 7}, (_, i) => {
       const d = new Date(monday);
       d.setDate(monday.getDate() + i);
@@ -3651,7 +3658,7 @@ export default function App() {
   // ── HORAIRES PAGE ─────────────────────────────────────────
   if (page === "horaires" && currentUser) {
     const todayStr = getTodayDateStr();
-    const weekDates = getWeekDates();
+    const weekDates = getWeekDates(weekOffset);
 
     const moisHoraires = horaires.filter(h => dansPeriodeDu10(normalizeDate(h.date), remplacementMois));
     // Les deux sources : postes encodés et heures déclarées avec un remplacé.
@@ -4392,21 +4399,69 @@ export default function App() {
           {/* WEEK VIEW */}
           {horaireView === "week" && (
             <div>
-              {/* Ce que l'écran sait et ce qu'il ne sait pas. Volontairement
-                  affiché en tête : sans cette phrase, un feu orange se lit comme
-                  une prévision de CA, ce qu'il n'est pas. */}
-              <div style={{ background: "#141414", border: "1px solid #1e1e1e", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.4rem" }}>
-                  RISQUE DE JOURNÉE SOUS 700 €
+              {/* Navigation entre semaines. Le gérant veut préparer la semaine
+                  SUIVANTE, donc l'écran ne doit pas être figé sur la courante. */}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.6rem" }}>
+                <button onClick={() => setWeekOffset(weekOffset - 1)} aria-label="Semaine précédente"
+                  style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", color: "#f0d8b8", borderRadius: "10px", width: "2.2rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "1rem", fontFamily: "'Poppins', sans-serif" }}>‹</button>
+                <div style={{ textAlign: "center", lineHeight: 1.3, flex: 1, minWidth: 0 }}>
+                  <div style={{ color: "#f5c842", fontSize: "0.82rem", fontWeight: 700 }}>
+                    {(() => {
+                      const f = (s: string) => new Date(s + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short" });
+                      return `${f(weekDates[0])} → ${f(weekDates[6])}`;
+                    })()}
+                  </div>
+                  <div style={{ color: "#8a7a68", fontSize: "0.68rem" }}>
+                    {weekOffset === 0 ? "Semaine en cours" : weekOffset === 1 ? "Semaine prochaine"
+                      : weekOffset === -1 ? "Semaine passée"
+                      : weekOffset > 0 ? `Dans ${weekOffset} semaines` : `Il y a ${-weekOffset} semaines`}
+                  </div>
                 </div>
-                <div style={{ color: "#8a7a68", fontSize: "0.68rem", lineHeight: 1.5 }}>
-                  Le niveau vient du <b style={{ color: "#f0d8b8" }}>jour de semaine</b> (dimanche 80 % sous 700 €,
-                  samedi 4 %) et des <b style={{ color: "#f0d8b8" }}>événements annoncés</b>. Le chiffre de l'an
-                  passé est indiqué pour information : il se trompe 57 % du temps, il ne compte pas dans le niveau.
-                  <br />
-                  Aucun CA n'est prédit — l'écart d'une journée à l'autre est de ±300 €.
-                </div>
+                {weekOffset !== 0 && (
+                  <button onClick={() => setWeekOffset(0)}
+                    style={{ background: "none", border: "1px solid #2a2a2a", color: "#8a7a68", borderRadius: "10px", padding: "0 0.6rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "0.7rem", fontFamily: "'Poppins', sans-serif" }}>Auj.</button>
+                )}
+                <button onClick={() => setWeekOffset(weekOffset + 1)} aria-label="Semaine suivante"
+                  style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", color: "#f0d8b8", borderRadius: "10px", width: "2.2rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "1rem", fontFamily: "'Poppins', sans-serif" }}>›</button>
               </div>
+
+              {/* Résumé de la semaine + ce que l'écran sait et ne sait pas.
+                  🔴 La phrase du bas n'est pas décorative : sans elle, un feu
+                  orange se lit comme une prévision de CA, ce qu'il n'est pas. */}
+              {(() => {
+                const prev = weekDates.map(previsionJour);
+                const n = (niv: string) => prev.filter(p => p.niveau === niv).length;
+                const temoins = prev.filter(p => p.temoin !== null);
+                const totalTemoin = temoins.reduce((a, p) => a + (p.temoin || 0), 0);
+                return (
+                  <div style={{ background: "#141414", border: "1px solid #1e1e1e", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
+                    <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.5rem" }}>
+                      RISQUE DE JOURNÉE SOUS 700 €
+                    </div>
+                    <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginBottom: "0.55rem" }}>
+                      {[["🔴", "rouge", "#e8213a"], ["🟠", "orange", "#f5a623"], ["🟢", "vert", "#4caf50"]].map(([emo, niv, col]) => (
+                        <span key={niv} style={{ background: col + "1a", border: `1px solid ${col}44`, color: col, borderRadius: "8px", padding: "0.2rem 0.5rem", fontSize: "0.74rem", fontWeight: 700 }}>
+                          {emo} {n(niv)} {n(niv) === 1 ? "jour" : "jours"}
+                        </span>
+                      ))}
+                    </div>
+                    {temoins.length > 0 && (
+                      <div style={{ color: "#8a7a68", fontSize: "0.7rem", marginBottom: "0.5rem" }}>
+                        L'an passé, la même semaine : <b style={{ color: "#f0d8b8" }}>{Math.round(totalTemoin).toLocaleString("fr-BE")} €</b> aux bornes
+                        {temoins.length < 7 && <span style={{ opacity: 0.7 }}> · sur {temoins.length} jours mesurés</span>}
+                        <span style={{ opacity: 0.7 }}> · soit {Math.round(totalTemoin / temoins.length)} €/jour</span>
+                      </div>
+                    )}
+                    <div style={{ color: "#6b5a48", fontSize: "0.65rem", lineHeight: 1.5, borderTop: "1px solid #1e1e1e", paddingTop: "0.5rem" }}>
+                      Le feu vient du <b style={{ color: "#a07848" }}>jour de semaine</b> et des
+                      <b style={{ color: "#a07848" }}> événements annoncés</b>. Le chiffre de l'an passé est
+                      indicatif : il se trompe 57 % du temps et ne compte pas dans le feu.
+                      <b style={{ color: "#a07848" }}> Aucun CA n'est prédit</b> — une journée varie de ±300 €.
+                      La semaine est le premier niveau où le signal dépasse le bruit.
+                    </div>
+                  </div>
+                );
+              })()}
               {/* Légende : qui travaille cette semaine, et sa couleur. */}
               {(() => {
                 const gens = Array.from(new Set([
@@ -4485,15 +4540,41 @@ export default function App() {
                       const p = previsionJour(dateStr);
                       const col = p.niveau === "rouge" ? "#e8213a" : p.niveau === "orange" ? "#f5a623" : "#4caf50";
                       const pastille = p.niveau === "rouge" ? "🔴" : p.niveau === "orange" ? "🟠" : "🟢";
+                      // Trois colonnes de largeur FIXE et identiques d'un jour à
+                      // l'autre : c'est ce qui rend la semaine lisible en
+                      // descendant l'écran, au lieu de phrases qui se décalent.
+                      const tuile = (titre: string, valeur: string, bas: string, dim?: boolean) => (
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ color: "#6b5a48", fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.05em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre}</div>
+                          <div style={{ color: dim ? "#6b5a48" : "#f0d8b8", fontSize: "0.86rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
+                          <div style={{ color: "#6b5a48", fontSize: "0.6rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bas}</div>
+                        </div>
+                      );
+                      const dowJ = new Date(dateStr + "T12:00:00").getDay();
                       return (
                         <div style={{ background: col + "12", border: `1px solid ${col}44`, borderRadius: "9px", padding: "0.55rem 0.7rem", marginBottom: "0.5rem" }}>
-                          <div style={{ color: col, fontSize: "0.74rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "5px" }}>
-                            <span>{pastille}</span><span>{p.raison}</span>
+                          <div style={{ color: col, fontSize: "0.74rem", fontWeight: 700, display: "flex", alignItems: "flex-start", gap: "5px", marginBottom: "0.5rem" }}>
+                            <span style={{ flexShrink: 0 }}>{pastille}</span><span>{p.raison}</span>
                           </div>
-                          <div style={{ color: "#8a7a68", fontSize: "0.68rem", marginTop: "0.35rem", display: "flex", gap: "0.8rem", flexWrap: "wrap" }}>
-                            {p.st && <span>Moyenne {jourNomCourt(new Date(dateStr + "T12:00:00").getDay())} <b style={{ color: "#f0d8b8" }}>{Math.round(p.st.moyenne)} €</b> <span style={{ opacity: 0.7 }}>± {Math.round(p.st.sigma)} €</span></span>}
-                            {p.temoin !== null && <span title={`Le ${p.temoinDate}, même jour de semaine`}>L'an passé <b style={{ color: "#f0d8b8" }}>{Math.round(p.temoin)} €</b></span>}
-                            {p.meteo && <span>{meteoLabel(p.meteo.code)}{typeof p.meteo.tmax === "number" ? ` ${Math.round(p.meteo.tmax)}°` : ""} <span style={{ opacity: 0.7 }}>· {(p.meteo.pluie ?? 0).toFixed(1)} mm</span></span>}
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem" }}>
+                            {tuile(
+                              `MOY. ${jourNomCourt(dowJ).slice(0, 3).toUpperCase()}`,
+                              p.st ? `${Math.round(p.st.moyenne).toLocaleString("fr-BE")} €` : "—",
+                              p.st ? `± ${Math.round(p.st.sigma).toLocaleString("fr-BE")} €` : "pas de données",
+                              !p.st
+                            )}
+                            {tuile(
+                              "L'AN PASSÉ",
+                              p.temoin !== null ? `${Math.round(p.temoin).toLocaleString("fr-BE")} €` : "—",
+                              p.temoin !== null ? "indicatif" : "pas de témoin",
+                              p.temoin === null
+                            )}
+                            {tuile(
+                              "MÉTÉO",
+                              p.meteo && typeof p.meteo.tmax === "number" ? `${Math.round(p.meteo.tmax)}°` : "—",
+                              p.meteo ? `${meteoLabel(p.meteo.code)} · ${(p.meteo.pluie ?? 0).toFixed(1)} mm` : "hors prévision",
+                              !p.meteo
+                            )}
                           </div>
                         </div>
                       );
