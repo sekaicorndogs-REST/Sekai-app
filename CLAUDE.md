@@ -2582,16 +2582,57 @@ tardives écartées.
 |---|---|---|---|
 | Oct 2025 *(Toussaint)* | 102 % | **123 %** | **+21 pts** |
 | Déc 2025 *(Noël)* | 105 % | **135 %** | **+30 pts** |
-| **Fév 2026 *(Carnaval)*** | 104 % | **75 %** | **🔴 −29 pts** |
+| **Fév 2026 *(Carnaval)*** | 104 % | **75 %** | **🔴 −29 pts** ← *en fait le RAMADAN, voir ci-dessous* |
 | Avr 2026 *(Printemps)* | 117 % | 129 % | +12 pts |
 | Mai 2026 *(Printemps)* | 91 % | **126 %** | **+35 pts** |
 
 **Quatre congés sur cinq valent +12 à +35 points, soit jusqu'à +300 €/jour.**
-🔴 **Et Carnaval fait l'INVERSE, −29 points.** Lecture : à la Toussaint, à Noël et en mai,
-les familles viennent au centre ; au Carnaval, Bruxelles se vide (ski, départs).
+
+🔴 **CORRECTION DU 29/11/2026 — le « −29 points du Carnaval » N'EST PAS le Carnaval,
+c'est le RAMADAN.** Confirmé par le gérant : *« Le problème du carnaval c'était ramadan. »*
+Le congé de Carnaval 2026 (16-27/02) tombe **entièrement à l'intérieur du Ramadan**
+(17/02 → 19/03). L'explication écrite ici avant — « au Carnaval, Bruxelles se vide, ski
+et départs » — **était fausse** : c'était un raisonnement plausible posé sur un
+confondant non vu.
+
+**Conséquence : ne pas coder de coefficient Carnaval négatif.** Les quatre autres congés
+restent positifs et utilisables. Le Carnaval n'a tout simplement **jamais été observé
+hors Ramadan** — ça arrivera en 2029, quand le Ramadan aura assez reculé.
 
 🔴 **NE PAS coder un drapeau « congé scolaire » unique — le signe dépend du congé.**
 C'est l'erreur évidente à éviter ici.
+
+## 🔴 LE RAMADAN — le plus gros facteur du dossier, trouvé le 29/11/2026
+
+Il n'était écrit **nulle part**, alors que la clientèle porte une forte communauté
+maghrébine. **Ramadan 2026 : 17/02 → 19/03.**
+
+| Période 2026 | Jours | CA bornes/jour |
+|---|---|---|
+| Avant *(15/01 – 16/02)* | 33 | 850 € |
+| **Ramadan *(17/02 – 19/03)*** | **30** | **549 €** |
+| Après *(20/03 – 20/04)* | 32 | **1 006 €** |
+
+⚠️ **Mars est aussi le creux de l'année (832 €/j)** : une part du −35 % est saisonnière,
+le chiffre brut est surestimé. **La preuve que ce n'est pas que la saison, c'est la FORME
+de la journée** — la saison change le niveau, pas la forme :
+
+| Heure | 12h | 13h | 14h | 15h | 16h | 17h | **18h** | 19h |
+|---|---|---|---|---|---|---|---|---|
+| **Ramadan en % du normal** | **44 %** | 73 % | 67 % | 57 % | 59 % | 64 % | **80 %** | 70 % |
+
+**Le midi s'effondre, le soir tient.** C'est la signature du jeûne.
+
+🔴 **LE TÉMOIN DE L'AN PASSÉ SERA FAUX EN 2027.** Le Ramadan avance d'environ **11 jours
+par an** : 2027 tombe vers le **07/02 → 08/03**. Comparer « la même date l'an dernier »
+mettra donc en face un jour de Ramadan et un jour normal — **dans les deux sens**.
+C'est le seul facteur connu des années à l'avance que le témoin à −364 jours ne peut
+structurellement pas capter. **À coder par dates explicites, jamais via le témoin.**
+
+🟡 **Piste d'exploitation, non testée :** la boutique ferme à **20h**, et le coucher du
+soleil est vers 18h30-19h en mars — donc **le pic post-iftar tombe en partie hors des
+heures d'ouverture**. Décaler les horaires pendant le mois plutôt que subir −35 % est à
+étudier pour 2027. ⚠️ Un seul Ramadan observé.
 
 ⚠️ **Réserve : chaque congé n'est observé qu'UNE fois.** L'amplitude est grande et le
 protocole est propre, mais le signe repose sur une seule occurrence par congé.
