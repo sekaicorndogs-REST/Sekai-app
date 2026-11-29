@@ -2920,8 +2920,53 @@ trappe**, pas un CA annoncé.
 | 3 | **Saison du mois** (`saisonnalite` / moyenne annuelle) | déc. ×1,13, janv. ×0,9 | ✅ |
 | 4 | Cycle de paie | 01-05 +6,5 % · 06-10 +3,3 % · **11-15 −8,8 %** · 16-20 −2 % · **21-25 −7,2 %** · **26-fin +7,4 %** | ⚠️ 8/12 mois |
 | 5 | Pluie ≥ 5 mm **ou** ≥ 30 °C | ×0,85 | ✅ 3σ |
-| 6 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
-| 7 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
+| 5bis | **Approche de Noël** *(décembre seulement)* | 0,743 → **1,325** | ⚠️ 1 seul décembre |
+| 6 | **Effet de traîne** *(la veille et l'avant-veille)* | ±20 % maximum | ✅ corr. 0,51 sur 420 j |
+| 7 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
+| 8 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
+
+### Les deux briques ajoutées le 29/11/2026
+
+**APPROCHE DE NOËL** (`coefNoel`) — 🔴 **ce n'est PAS le marché de Noël.** J'avais
+d'abord annoncé que Plaisirs d'Hiver valait « +16 points » à son ouverture : **c'était un
+artefact de découpage**, ma période « avant » contenant la semaine effondrée du 17/11/2025
+à 71 %. Le marché a ouvert le 28/11/2025 et **la première semaine pleine qui suit fait
+86 %, soit moins que les semaines d'avant**. Il n'y a pas de marche d'escalier, il y a une
+montée vers le 25 : **86 % → 107 % → 125 % → 132 %**.
+
+| Tranche | Coefficient |
+|---|---|
+| 1-7 déc. *(J-24 à J-18)* | **0,743** |
+| 8-14 déc. | 0,922 |
+| 15-21 déc. | 1,079 |
+| **22-25 déc.** | **1,325** |
+| 26-31 déc. | 1,083 |
+
+⚠️ **Relatifs à la moyenne de décembre**, pour se multiplier avec la brique saison
+(déc. ×1,13) **sans la compter deux fois**. Contrôle : 1,13 × 0,743 = 0,84, et le réel du
+01-07/12/2025 vaut 746 € contre 893 € de moyenne annuelle, soit 0,835 — ça tombe juste.
+⚠️ **Un seul décembre observé, 7 journées par tranche.**
+
+**EFFET DE TRAÎNE** (`traine`) — l'écart d'une journée à sa norme est corrélé à **0,51**
+avec celui de la veille et **0,35** avec l'avant-veille, mesuré sur 420 jours.
+Appliqué : `1 + 0,30 × écart(J−1) + 0,10 × écart(J−2)`, **borné à ±20 %**.
+
+💡 **Son intérêt n'est pas le gain brut (~−15 % d'erreur), c'est qu'il capte CE QU'ON N'A
+PAS IDENTIFIÉ** : vague de froid, chantier, concurrent, Ramadan, approche de Noël — tout
+ce qui dure plus d'un jour laisse sa trace dans la veille sans qu'on ait à nommer la cause.
+
+🔴 **Les poids sont volontairement PLUS FAIBLES que la théorie** (la régression AR(2)
+donnerait 0,45 et 0,12) : la corrélation a été mesurée contre une simple moyenne
+glissante, alors que la base est ici déjà corrigée de la saison, de la paie et de Noël.
+Reprendre l'autocorrélation en entier compterait deux fois. **Ne pas « corriger » ces
+poids vers la théorie.**
+🔴 **Les jours présents dans `jours_speciaux` sont EXCLUS de l'entrée** — sans ça le lundi
+23/11 (manif, 307 €) plomberait la prévision du lendemain. La traîne répéterait l'incident.
+⚠️ **Elle ne s'applique qu'aux jours dont la veille est connue**, donc en pratique
+aujourd'hui et demain. Pour un jour de la semaine prochaine, elle est absente, c'est normal.
+⚠️ **La météo de la veille n'est pas retirée de l'écart** : si hier il a plu 7 mm, la
+traîne traîne un peu de cette pluie sur aujourd'hui. `meteo_jour` ne porte pas encore
+assez de passé pour le corriger.
 
 🔴 **DÉCISION RENVERSÉE LE MÊME JOUR — la prévision est affichée sur CHAQUE jour.**
 Le gérant : *« dans chaque jour dans l'app précise tes prévues pour qu'on puisse encore
