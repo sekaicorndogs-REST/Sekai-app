@@ -3091,6 +3091,22 @@ C'est aussi ce qui permettrait enfin de vérifier la version en ligne sans la de
 
 ## Points ouverts
 
+- 🔴 **DÈS LE 2 JANVIER 2027 : recaler les coefficients « approche de Noël »** de
+  `coefNoel()` avec **DEUX décembres** (2025 et 2026) au lieu d'un seul. Demandé par le
+  gérant le 29/11/2026. Méthode à reprendre telle quelle : CA/jour rapporté à la moyenne
+  de son jour de semaine, **puis à la moyenne de décembre** (les coefficients doivent
+  rester RELATIFS au mois, sinon ils comptent deux fois la brique saison) ; ouvertures
+  tardives et `jours_speciaux` écartés.
+  🔴 **La vraie question n'est pas la moyenne des deux années, c'est de savoir si elles
+  CONCORDENT.** Si les deux décembres donnent des formes différentes, le dire au gérant
+  au lieu de moyenner en silence.
+  À faire en même temps : séparer enfin **congés scolaires de Noël** et **approche de
+  Noël** (le « +30 points » de 2025 mélangeait les deux), et vérifier si **Plaisirs
+  d'Hiver** est toujours sans effet à son ouverture (en 2025 : aucun).
+  ⚠️ Une tâche programmée existe (`trig_01AedXQaQUS5163HRLKAYhKA`, 02/01/2027) **mais
+  elle a été créée SANS connecteur Supabase** : la session qu'elle réveillera ne pourra
+  pas interroger la base. **Ne pas compter dessus** — c'est cette ligne-ci qui fait foi.
+
 - ~~Septembre 2025 absent~~ — **comblé le 11/08/2026.** L'export a été chargé : 30 jours
   pleins, 1 978 commandes, 836 €/jour (et non 714 € comme estimé). Il n'y a plus de trou.
   ⚠️ Règle à conserver : ne jamais traiter un jour sans vente comme une fermeture. Diviser
