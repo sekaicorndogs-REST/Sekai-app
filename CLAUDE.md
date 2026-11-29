@@ -3316,6 +3316,54 @@ un ticket de ~5,20 €, contre 1,8 % en 2025 : **ils n'expliquent AUCUNE part de
 du ticket** (−0,82 € avec ou sans eux). Le filtre est une question de justesse, pas une
 explication. Ne pas refaire ce test.
 
+### 🟢 « Fin de journée estimée » — le nowcast, ajouté le 29/11/2026
+
+**Demandé par le gérant après l'échec de mon estimation du dimanche 29/11** (annoncée
+~520 €, réelle 416 €). Une 5e ligne sous les totaux du jour :
+
+> **Fin de journée estimée ~905 €** · entre 791 et 1 048 € · 53 % de la journée faite
+
+**Principe :** une journée se remplit toujours dans le même ordre. CA déjà encaissé ÷
+part attendue à cette heure pour ce jour de semaine = fin de journée. **Tous les facteurs
+du jour — météo, manif, cycle de paie — sont déjà CONTENUS dans la caisse**, donc aucun
+n'est à appliquer ici.
+
+| Au moment de décider | Erreur moyenne |
+|---|---|
+| La veille *(onglet La semaine)* | ±178 € |
+| **À 16h** | **±121 €** |
+| **À 18h** | **±70 €** |
+
+🔴 **C'est le SEUL niveau de précision qui permet de décider quelque chose le jour même**
+(libérer quelqu'un à 17h, appeler du renfort). Mesuré sur 73 jours ; légèrement optimiste,
+les ratios étant calibrés sur ces mêmes jours.
+
+🔴 **CE N'EST PAS UNE PRÉVISION, C'EST UNE EXTRAPOLATION.** Un incident survenant APRÈS
+l'heure de lecture n'est pas dedans. C'est précisément ce qui a raté le 29/11 : la journée
+s'est arrêtée à **19h15** au lieu de tenir jusqu'à 20h, et le dimanche est justement le
+jour le plus irrégulier (±12 points sur la part de 18h, contre **±4 points le samedi à
+16h**, presque une horloge).
+
+**Implémentation :** fonction Postgres **`courbe_journee()`**, appelée en RPC. L'agrégation
+est faite **en base** et non dans le navigateur — sinon il faudrait faire descendre ~7 000
+lignes de `ventes` sur le téléphone pour en tirer 80 nombres. Elle rend, par jour de
+semaine et par heure, la part moyenne du CA déjà faite **et son écart-type**.
+
+🔴 **Elle ne lit QUE les lignes du webhook (`source_id is not null`)** : l'historique
+importé est en heure locale et une conversion l'y décalerait de deux heures. C'est la
+règle des deux conventions d'heure, appliquée une fois de plus.
+
+⚠️ **La fourchette vient de l'écart-type réel du jour de semaine**, pas d'un pourcentage
+choisi : c'est elle qui dit tout de suite si on peut se fier au chiffre. **Ne jamais
+l'enlever.**
+⚠️ Le bloc **ne s'affiche qu'entre 25 % et 97 %** de la journée, et seulement si ce jour
+de semaine compte au moins 5 journées mesurées. Avant 25 %, extrapoler revient à
+multiplier par 4 : le résultat n'a aucun sens.
+⚠️ La courbe est chargée **une seule fois par session** et son échec est silencieux —
+le nowcast disparaît, l'écran reste utilisable.
+⚠️ **10 à 11 journées par jour de semaine seulement** pour l'instant. Ça se consolide tout
+seul avec le webhook.
+
 ⚠️ Les menus sont comptés sur **toutes** les lignes de la journée, via une jointure
 `commandes_live_lignes → commandes_live` filtrée sur `recu_le`, **pas** sur les 60
 commandes affichées — la liste serait trop courte dès un samedi chargé.
