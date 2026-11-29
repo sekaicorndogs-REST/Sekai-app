@@ -560,7 +560,13 @@ async function deleteJourSpecial(id: number) {
 // Open-Meteo ne donne que d'aujourd'hui à J+6 : les jours déjà passés de la
 // semaine en cours n'ont pas de météo, et c'est normal (affichés « — »).
 async function fetchMeteo() {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=50.8466&longitude=4.3528"
+  // Coordonnées de la RUE NEUVE elle-même (50.8528, 4.3548), pas du centre
+  // géographique de Bruxelles ni de l'aéroport. ⚠️ Ça compte pour la chaleur :
+  // la station de référence de l'IRM est à UCCLE, 6 km au sud et en zone verte,
+  // alors que la Rue Neuve est en plein îlot de chaleur urbain — il y fait
+  // couramment 1 à 2 °C de plus qu'à Uccle. Comparer nos seuils aux chiffres
+  // annoncés par l'IRM sans tenir compte de cet écart serait trompeur.
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=50.8528&longitude=4.3548"
     + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
     // 14 jours et non 7 : il faut couvrir la SEMAINE PROCHAINE en entier. Avec 7
     // jours, un dimanche prochain consulté un dimanche tombait hors fenêtre et

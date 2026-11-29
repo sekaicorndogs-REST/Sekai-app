@@ -2532,17 +2532,72 @@ aussi »* — un flux piéton qui tombe aux **deux** extrêmes.
 | tmax ≥ **28 °C** | « Forte chaleur annoncée (n°) — moins de passage » |
 | pluie ≥ **8 mm** | « Forte pluie annoncée » |
 
-🔴 **CES TROIS SEUILS SONT DES HYPOTHÈSES, PAS DES MESURES.** Ne pas les présenter comme
-un résultat. Les deux seuls points d'appui existants sont des **extrêmes** :
+### 🟢 « TROP CHAUD = MOINS DE CLIENTS » EST CONFIRMÉ — mesuré le 29/11/2026
+
+**J'avais d'abord écrit que les données allaient plutôt CONTRE cette moitié de
+l'hypothèse, au motif que juillet et août sont les meilleurs mois. C'était faux, et
+c'est une erreur de maille** : le mois moyen cache les quelques jours de canicule.
+
+Méthode : les dates de la canicule viennent de la presse (IRM via RTBF / Notre Belgique) —
+**vague de chaleur à partir du 17/06/2026, semaine du 21 au 27/06 la plus chaude jamais
+enregistrée en Belgique** (moyenne 27,4 °C), **pic à 33,7 °C le vendredi 26/06**. Chaque
+journée est ensuite comparée à la moyenne glissante de SON jour de semaine.
+
+| Jour | Réel | Attendu | Écart | Cmd | Ouverture |
+|---|---|---|---|---|---|
+| jeu 25/06 | 410 € | 707 € | **−297 €** | 38 | 12h30 → 19h43 |
+| **ven 26/06** *(33,7 °C)* | **387 €** | 898 € | **−511 €** | **32** | 12h29 → 19h50 |
+| **sam 27/06** | **697 €** | 1 435 € | **−739 €** | **51** | 13h21 → 20h55 |
+| dim 28/06 | 684 € | 534 € | +149 € | 42 | |
+| lun 29/06 | 1 364 € | 847 € | **+517 €** | 106 | |
+| mar 30/06 | 1 453 € | 759 € | **+694 €** | 111 | |
+
+✅ **Les horaires des trois jours du pic sont NORMAUX** (ouverture 12h29-13h21, fermeture
+19h43-20h55) : ce n'est donc pas un problème d'exploitation, c'est bien la clientèle qui
+n'est pas venue. Un samedi à 51 commandes contre 107 de moyenne, c'est la moitié du flux.
+
+🔴 **MAIS L'ESSENTIEL EST AILLEURS : la demande est REPORTÉE, pas perdue.**
+
+| | |
+|---|---|
+| Perdu sur les 3 jours de pic (25-27/06) | **−1 547 €** |
+| Récupéré les 3 jours suivants (28-30/06) | **+1 360 €** |
+| **Perte nette sur les 6 jours** | **−187 €** |
+
+**88 % de ce qui est perdu pendant la canicule revient dans les trois jours.** Les 29 et
+30/06 sont deux des plus fortes journées de l'été (106 et 111 commandes).
+
+**Conséquence pour l'action, et c'est tout l'intérêt du feu orange :** une canicule
+annoncée n'est pas une perte de CA à subir, c'est un **déplacement de charge**. Il faut
+alléger le jour de pic et **renforcer les deux jours suivants** — sinon on rate le rebond,
+qui est le vrai enjeu (111 commandes un mardi).
+
+⚠️ **Réserves à garder :**
+- Le dimanche 21/06 (159 €, 12 commandes) est **ÉCARTÉ de cette démonstration** : il a
+  ouvert à **16h13** au lieu de ~14h. C'est une ouverture tardive, pas la chaleur.
+  Il traîne dans ce fichier comme « 2e dimanche le plus bas de l'historique » — ce classement
+  est exact mais **la cause n'est pas météo**.
+- **Une seule canicule observée.** Le résultat est net mais il repose sur un épisode.
+- La presse donne les températures d'**Uccle**, pas de la Rue Neuve (voir l'îlot de
+  chaleur ci-dessous) : les seuils de l'app ne se comparent pas directement à ces chiffres.
+
+### Le FROID : un seul point d'appui, et il est contaminé
+
 - tempête Austen du 23/10/2026 (alerte orange vent) : **−604 €** sur la journée ;
 - froid record du 22-28/11/2026 (le plus froid depuis 1998) : −31 % sur la semaine,
   **mais mêlé à la manif du 23/11** — non imputable au seul froid.
 
-⚠️ **La moitié « trop chaud » est la plus fragile, et les données disponibles vont plutôt
-CONTRE elle** : Bruxelles dépasse rarement 28 °C, et **juillet et août 2026, les mois les
-plus chauds, sont les MEILLEURS de l'année** (1 278 et 1 186 €/jour). Si un effet chaleur
-existe, il est noyé dans la saison touristique. À trancher par la mesure, pas par
-l'intuition — dans un sens comme dans l'autre.
+**La moitié « froid » de l'hypothèse reste donc NON démontrée**, contrairement à la
+moitié « chaud ». C'est `meteo_jour` qui tranchera, cet hiver.
+
+### 📍 Coordonnées : la RUE NEUVE, pas « Bruxelles »
+
+L'app interroge Open-Meteo sur **50,8528 / 4,3548**, la Rue Neuve elle-même (et non le
+centre géographique ni l'aéroport). ⚠️ **Ça compte pour la chaleur** : la station de
+référence de l'IRM est à **Uccle**, 6 km au sud et en zone verte, alors que la Rue Neuve
+est en plein **îlot de chaleur urbain** — couramment **1 à 2 °C de plus**. Quand l'IRM
+annonce 33,7 °C à Uccle, il fait davantage Rue Neuve. **Ne pas comparer les seuils de
+l'app aux chiffres de l'IRM sans tenir compte de cet écart.**
 
 ### 🔴 POURQUOI ON NE PEUT PAS MESURER LA MÉTÉO — et ce qui a été mis en place
 
