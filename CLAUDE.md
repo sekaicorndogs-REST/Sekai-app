@@ -789,6 +789,49 @@ avec un renfort déclaré s'affichait quand même « complet ».
 retiré** (gérant, 12/08/2026) : il n'apparaît que les jours où il encode ses heures.
 Il reste Abdel, Nabil et Mohammed.
 
+🔴 **À FAIRE — Nabil est encore dans le `CYCLE`** alors qu'il a quitté la société le
+04/11/2026. C'est du code : il faut le retirer, fusionner sur `main` et redéployer.
+Signalé au gérant le 29/11/2026, en attente de sa réponse.
+
+### 🔴 Retrait des droits de Nabil — 29/11/2026
+
+**La démission est publiée au Moniteur belge** (confirmé par le gérant). Appliqué en base
+le 29/11 (migration `nabil_retrait_droits_admin_et_rotation_courses`) :
+
+| | Avant | Après |
+|---|---|---|
+| `users.role` (id 2, Nabil) | `admin` | **`employe`** |
+| `parametres.courses_ordre` | `Moha,Nabil,Abdel` | **`Moha,Abdel`** |
+
+Admins restants : **Abdel (`superadmin`), Mohammed (`admin`)**. Décision du gérant :
+*« enlève les droits à Nabil, laisse étudiant »* — il garde donc un compte de
+travailleur, ce n'est pas un oubli.
+⚠️ La rotation des courses passe de 3 à 2 personnes : **l'ordre des tours se décale**.
+
+⚠️ **Son mot de passe n'a PAS été changé** : il peut encore se connecter et voir stock,
+heures et planning. C'est un choix assumé du gérant, à rediscuter s'il doit être coupé
+complètement.
+
+⚠️ **La banque ne retire rien toute seule.** La publication au Moniteur change le statut
+juridique, mais **la banque ne surveille pas le Moniteur** : il faut s'y rendre avec la
+publication + l'extrait BCE à jour. Vérifier aussi que la **BCE** et le **registre UBO**
+(obligation dans le mois) sont à jour, et que le **transfert des parts** est bouclé, pas
+seulement la démission. ⚠️ **La banque n'est pas notée dans ce fichier** — à demander.
+
+### 🔴 LES MOTS DE PASSE SONT STOCKÉS EN CLAIR — découvert le 29/11/2026
+
+`users.password` contient les mots de passe **en clair**, non hachés. Combiné aux
+**48 tables sans RLS** (voir la section Sécurité), cela signifie que **toute personne
+capable de lire la clé anon — publiée dans le JavaScript du site — peut lire tous les
+mots de passe, y compris celui du superadmin.**
+
+🔴 **Conséquence directe : retirer un rôle ne protège de rien tant que ce point n'est pas
+réglé.** C'est le point le plus sensible de l'installation.
+**Ne jamais recopier ces mots de passe dans ce fichier, dans le dépôt Git, ni dans une
+conversation.**
+Correctif minimal et gratuit : changer les mots de passe des personnes restantes, puis
+traiter le hachage en même temps que les policies RLS.
+
 ### Effectif attendu et remplacements
 
 - **2 personnes tous les jours, 3 le samedi** — voir « Capacité de service » plus haut.
