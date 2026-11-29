@@ -257,6 +257,19 @@ différents**. Au-delà du quota les cotisations passent au taux plein.
 - **Google : 423 avis, note 4,8** — le corndog le mieux noté à ce niveau d'avis.
 - **Uber Eats** : commission de 35 %. ~50 €/jour effectivement reçus, déjà compris
   dans les 150 €/jour hors bornes.
+- 🔴 **AUCUNE ASSURANCE VOL** — confirmé par le gérant le 29/11/2026, en une phrase :
+  *« J'ai pas d'assurance vol »*. Les **1 800 € en espèces** emportés lors du cambriolage
+  du 24/11/2026 sont donc une **perte sèche et définitive** : Grenke n'assure que le
+  matériel en leasing, pas le contenu de la caisse. **Ne pas rouvrir le sujet en espérant
+  un remboursement.**
+  ⚠️ Et c'est plus large : **`finances_charges` ne porte AUCUNE ligne d'assurance**,
+  d'aucune sorte — ni incendie, ni RC exploitation, ni perte d'exploitation.
+  **Réserve : l'absence de ligne ne prouve pas l'absence de contrat.** Une assurance
+  incendie est normalement exigée par le bail et pourrait être payée ailleurs. **À
+  vérifier dans le bail (session Comptabilité) avant d'affirmer qu'il n'y a rien.**
+  ⚠️ Ne pas proposer d'en souscrire comme une évidence : c'est une charge récurrente
+  nouvelle (~40 à 80 €/mois) contre une trésorerie à zéro. La question utile est
+  d'abord **ce qui est déjà couvert**.
 - **Dettes** : **23 839 € restants sur 5 plans, 1 793 €/mois** (vérifié en base le
   12/08/2026 ; 25 797 € à l'origine). Aucune trésorerie d'avance,
   fonctionnement au mois le mois depuis trois ans.
