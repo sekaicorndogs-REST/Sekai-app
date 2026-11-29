@@ -2488,11 +2488,28 @@ les jours déjà passés de la semaine n'ont pas de météo, c'est normal.
 champ et sert encore les deux. Sans ça la météo resterait vide **sans erreur**,
 invisible depuis le magasin. Ne pas simplifier ce point.
 
-⚠️ **Non vérifié à l'écran** : le proxy sortant bloque `api.open-meteo.com`, et
-cette session n'a pas pu basculer sur l'environnement `Sekai-app`
-(`switchable_by_you: false` — un changement d'environnement demande une session
-démarrée dessus). Le build et le typage passent, la logique statistique est
-contre-vérifiée en SQL, mais **le rendu réel reste à confirmer par le gérant**.
+✅ **Vérifié en production par le gérant le 29/11/2026** : la bonne version
+s'affiche et **la météo remonte bien**. La chaîne Open-Meteo fonctionne donc
+depuis le navigateur, sans clé et sans configuration — c'était le seul point
+qui n'avait pas pu être testé depuis une session Claude.
+
+⚠️ Pour mémoire, et pour la prochaine fois : le proxy sortant bloque
+`api.open-meteo.com`, et **une session en cours ne peut pas basculer sur
+l'environnement `Sekai-app`** (`switchable_by_you: false`) — il faut démarrer une
+session dessus. Un appel réseau du navigateur n'est donc testable que par le
+gérant ; le contourner en rendant le code tolérant (ici lire `weather_code` ET
+`weathercode`) est ce qui a évité un aller-retour.
+
+**Navigation** : flèches `‹ ›` et bouton « Auj. ». `getWeekDates(offset)` ne sert
+qu'à cette vue, le Calendrier n'est pas affecté. La météo est demandée sur
+**14 jours** pour couvrir la semaine prochaine en entier (avec 7, le dimanche
+suivant tombait hors fenêtre). Au-delà, la colonne affiche « hors prévision ».
+
+**Rendu** : trois colonnes de largeur fixe et identiques d'un jour à l'autre, pour
+que la semaine se lise en descendant l'écran. En tête, le compte de feux et le
+**total de la même semaine l'an passé** — c'est le chiffre le plus utile de
+l'écran, la semaine étant le premier niveau où le signal dépasse le bruit.
+Vérifié à 360 px : pas de débordement, pas de texte tronqué.
 
 ⚠️ **« Mettre juste un employé » rouvre une règle que le gérant a posée lui-même** :
 *« 2 personnes tous les jours, 3 le samedi, sans exception »* (12/08, réaffirmée le
