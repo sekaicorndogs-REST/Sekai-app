@@ -2920,23 +2920,36 @@ trappe**, pas un CA annoncé.
 | 3 | **Saison du mois** (`saisonnalite` / moyenne annuelle) | déc. ×1,13, janv. ×0,9 | ✅ |
 | 4 | Cycle de paie | 01-05 +6,5 % · 06-10 +3,3 % · **11-15 −8,8 %** · 16-20 −2 % · **21-25 −7,2 %** · **26-fin +7,4 %** | ⚠️ 8/12 mois |
 | 5 | Pluie ≥ 5 mm **ou** ≥ 30 °C | ×0,85 | ✅ 3σ |
-| 6 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
-| 7 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
+| 6 | **Effet de traîne** *(la veille et l'avant-veille)* | ±20 % maximum | ✅ corr. 0,51 sur 420 j |
+| 7 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
+| 8 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
 
-### 🔴 L'EFFET DE TRAÎNE A ÉTÉ CODÉ PUIS RETIRÉ — le 29/11/2026
+### L'EFFET DE TRAÎNE — retiré puis remis le 29/11/2026
 
-Il appliquait `1 + 0,30 × écart(J−1) + 0,10 × écart(J−2)`, borné à ±20 %, sur une
-corrélation **mesurée à 0,51 avec la veille sur 420 jours** (0,35 avec l'avant-veille).
+`1 + 0,30 × écart(J−1) + 0,10 × écart(J−2)`, **borné à ±20 %**, sur une corrélation
+**mesurée à 0,51 avec la veille sur 420 jours** (0,35 avec l'avant-veille).
 
-**Le gérant l'a fait retirer le jour même** : *« enlève l'effet de traîne, j'arrive pas
-à trouver ça pertinent »*. **C'est une décision, pas un oubli — ne pas le réintroduire
-sans qu'il le redemande.**
+💡 **Son intérêt n'est pas le gain brut (~−15 % d'erreur), c'est qu'il capte CE QU'ON N'A
+PAS IDENTIFIÉ** : vague de froid, chantier, concurrent, Ramadan — tout ce qui dure plus
+d'un jour laisse sa trace dans la veille sans qu'on ait à nommer la cause.
 
-La mesure reste valable et elle est au `journal` si le sujet revient : son intérêt était
-de capter ce qu'on n'a pas identifié (vague de froid, chantier, concurrent) sans avoir à
-nommer la cause, pour ~−15 % d'erreur. Deux limites qui ont pu peser dans la décision :
-il n'anticipe aucun changement brutal, et son effet concret était minuscule sur les jours
-où on l'a vu tourner (−2 % sur le lundi 30/11).
+🔴 **Les poids sont volontairement PLUS FAIBLES que la théorie** (la régression AR(2)
+donnerait 0,45 et 0,12) : la corrélation a été mesurée contre une simple moyenne
+glissante, alors que la base est ici déjà corrigée de la saison et de la paie. Reprendre
+l'autocorrélation en entier compterait deux fois. **Ne pas « corriger » ces poids.**
+🔴 **Les jours présents dans `jours_speciaux` sont EXCLUS de l'entrée** — sans ça le lundi
+23/11 (manif, 307 €) plomberait la prévision du lendemain. La traîne répéterait l'incident.
+⚠️ **Elle ne s'applique qu'aux jours dont la veille est connue**, donc en pratique
+aujourd'hui et demain. Absente pour un jour de la semaine prochaine, c'est normal.
+⚠️ **La météo de la veille n'est pas retirée de l'écart** : si hier il a plu 7 mm, la
+traîne en traîne un peu sur aujourd'hui. `meteo_jour` ne porte pas encore assez de passé.
+
+⚠️ **ALLER-RETOUR DU 29/11, à ne pas rejouer :** le gérant l'a d'abord fait retirer
+(*« j'arrive pas à trouver ça pertinent »*), **en pensant qu'elle faisait baisser les
+prévisions de début décembre**. C'était en réalité la brique « approche de Noël », ajoutée
+dans le même déploiement. Une fois le malentendu levé, il a demandé de la remettre
+(*« retire ça et mets l'effet de traîne alors »*). **La traîne ne touche que le jour même
+et le lendemain** — elle ne peut rien faire à un mercredi de la semaine suivante.
 
 ### 🔴 LA BRIQUE « APPROCHE DE NOËL » A ÉTÉ CODÉE PUIS DÉSACTIVÉE — le 29/11/2026
 
