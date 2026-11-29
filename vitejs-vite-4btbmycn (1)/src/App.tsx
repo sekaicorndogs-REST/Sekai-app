@@ -4630,10 +4630,11 @@ export default function App() {
                       Le feu vient du <b style={{ color: "#a07848" }}>jour de semaine</b> et des
                       <b style={{ color: "#a07848" }}> événements annoncés</b>. Le chiffre de l'an passé est
                       indicatif : il se trompe 57 % du temps et ne compte pas dans le feu.
-                      Les journées estimées <b style={{ color: "#f5a623" }}>sous 750 €</b> portent la liste de
-                      leurs facteurs — jour de semaine, tendance récente, saison, cycle de paie, pluie,
-                      événement. <b style={{ color: "#a07848" }}>Aucun montant n'est affiché</b> : une journée
-                      varie de ±300 €, et le meilleur modèle se trompe encore de ±178 €.
+                      Chaque jour porte une <b style={{ color: "#a07848" }}>prévision</b> et ses facteurs —
+                      jour de semaine, tendance récente, saison, cycle de paie, pluie, événement — et les
+                      journées <b style={{ color: "#f5a623" }}>sous 750 €</b> sont signalées.
+                      🔴 <b style={{ color: "#a07848" }}>Lire la fourchette, pas le chiffre</b> : le modèle se
+                      trompe de ±178 € par jour, et 30 % des jours seulement tombent à ±100 € près.
                       La semaine est le premier niveau où le signal dépasse le bruit.
                     </div>
                   </div>
@@ -4753,21 +4754,33 @@ export default function App() {
                               !p.meteo
                             )}
                           </div>
-                          {/* 🔴 SEULES les journées estimées sous 750 € sont
-                              signalées, à la demande du gérant (29/11/2026) :
-                              au-dessus, l'estimation n'apporte rien et ajouterait
-                              du bruit sur six jours de la semaine.
-                              Le MONTANT n'est jamais écrit — ±178 € d'erreur
-                              journalière le rendrait faux par construction. On
-                              affiche le franchissement du seuil et les facteurs
-                              qui l'expliquent, c'est-à-dire ce sur quoi on peut
-                              agir ou se préparer. */}
-                          {p.estim !== null && p.estim < 750 && (
+                          {/* 🔴 LA PRÉVISION EST AFFICHÉE SUR CHAQUE JOUR — décision
+                              du gérant du 29/11/2026, qui RENVERSE la règle « aucun CA
+                              prédit » posée le même jour. Son motif : « pour qu'on
+                              puisse encore plus s'adapter ». C'est un choix assumé,
+                              pas un oubli : ne pas le « corriger » en remasquant le
+                              montant.
+                              🔴 MAIS LA FOURCHETTE EST OBLIGATOIRE À CÔTÉ. Le backtest
+                              en aveugle sur 122 jours donne ±178 € d'erreur moyenne, et
+                              30 % des jours seulement tombent à ±100 € près. Un chiffre
+                              seul se lirait comme une certitude. Ne jamais retirer la
+                              ligne de fourchette ni la liste des facteurs : c'est ce
+                              qui empêche de prendre l'estimation pour une mesure. */}
+                          {p.estim !== null && (
                             <div style={{ marginTop: "0.5rem", paddingTop: "0.5rem", borderTop: `1px solid ${col}33` }}>
-                              <div style={{ color: "#f5a623", fontSize: "0.7rem", fontWeight: 700 }}>
-                                ⚠️ Prévision sous 750 €
+                              <div style={{ display: "flex", alignItems: "baseline", gap: "0.45rem", flexWrap: "wrap" }}>
+                                <span style={{ color: "#6b5a48", fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.05em" }}>PRÉVISION</span>
+                                <span style={{ color: p.estim < 750 ? "#f5a623" : "#f0d8b8", fontSize: "0.92rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                                  ~{Math.round(p.estim / 5) * 5} €
+                                </span>
+                                <span style={{ color: "#6b5a48", fontSize: "0.62rem", fontVariantNumeric: "tabular-nums" }}>
+                                  entre {Math.max(0, Math.round((p.estim - 178) / 5) * 5).toLocaleString("fr-BE")} et {(Math.round((p.estim + 178) / 5) * 5).toLocaleString("fr-BE")} €
+                                </span>
+                                {p.estim < 750 && (
+                                  <span style={{ color: "#f5a623", fontSize: "0.62rem", fontWeight: 700 }}>⚠️ sous 750 €</span>
+                                )}
                               </div>
-                              <div style={{ color: "#8a7a68", fontSize: "0.64rem", marginTop: "0.15rem" }}>
+                              <div style={{ color: "#8a7a68", fontSize: "0.64rem", marginTop: "0.2rem" }}>
                                 {p.facteurs.map(f => (f.sens === "-" ? "↓ " : f.sens === "+" ? "↑ " : "") + f.nom).join(" · ")}
                               </div>
                             </div>
