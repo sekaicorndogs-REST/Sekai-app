@@ -2777,16 +2777,21 @@ export default function App() {
       const dow = new Date(d + "T12:00:00").getDay();
       (seaux[dow] = seaux[dow] || []).push(caParDate[d]);
     });
-    const out: Record<number, { n: number; moyenne: number; sigma: number; pctBas: number }> = {};
+    const out: Record<number, { n: number; moyenne: number; sigma: number; pctBas: number; moy4: number }> = {};
     Object.entries(seaux).forEach(([dow, vals]) => {
       const n = vals.length;
       const moyenne = vals.reduce((a, b) => a + b, 0) / n;
       const variance = vals.reduce((a, b) => a + (b - moyenne) ** 2, 0) / Math.max(1, n - 1);
+      // `dates` est trié par ordre croissant, donc les 4 dernières valeurs du
+      // seau sont bien les 4 plus récentes : c'est la brique « tendance récente »,
+      // celle qui a fait gagner le backtest (±189 € contre ±207 € sans elle).
+      const derniers = vals.slice(-4);
       out[Number(dow)] = {
         n,
         moyenne,
         sigma: Math.sqrt(variance),
         pctBas: (100 * vals.filter(v => v < 700).length) / n,
+        moy4: derniers.reduce((a, b) => a + b, 0) / derniers.length,
       };
     });
     return out;
@@ -2857,6 +2862,89 @@ export default function App() {
     // et l'erreur type n'est que de 5 points (3 σ). En dessous de 5 mm, rien.
     const meteoDure = !!m && (pluie >= 5 || chaud);
 
+    // ───────────────────────────────────────────────────────────────────────
+    // ESTIMATION : les facteurs actifs du jour, combinés (demande du gérant,
+    // 29/11/2026). Elle sert UNIQUEMENT à signaler les journées sous 750 € —
+    // le montant n'est jamais affiché, parce que l'erreur journalière du
+    // meilleur modèle est de ±178 € (30 % des jours seulement à ±100 € près).
+    //
+    // 🔴 POURQUOI UNE LISTE DE FACTEURS ET PAS UN CHIFFRE À L'ÉCRAN : en
+    // estimant le dimanche 29/11 de tête, j'avais oublié deux facteurs sur dix
+    // (le cycle de paie et l'absence d'ouverture avancée). C'est cet oubli qui
+    // a motivé la liste : elle existe pour qu'aucun facteur ne passe à la
+    // trappe, pas pour annoncer un CA.
+    //
+    // Pondérations issues du backtest en aveugle du 29/11 sur 122 jours :
+    // jour de semaine + tendance récente + 25 % de témoin = ±178 €, le meilleur
+    // des cinq modèles testés. Le témoin SEUL fait ±236 €, soit pire que de
+    // savoir simplement quel jour on est (±207 €) : d'où les 25 % et pas plus.
+    const facteurs: { nom: string; sens: "+" | "-" | "0" }[] = [];
+
+    // 1. Jour de semaine : la base.
+    let estim: number | null = st ? st.moyenne : null;
+
+    // 2. Tendance récente, bornée à ±30 % pour qu'un incident isolé (la manif
+    //    du 23/11 à 307 € un lundi) ne déforme pas toutes les estimations de ce
+    //    jour de semaine pendant un mois.
+    if (estim !== null && st && st.moyenne > 0 && st.moy4 > 0) {
+      const f = Math.min(1.3, Math.max(0.7, st.moy4 / st.moyenne));
+      estim *= f;
+      if (f <= 0.93) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en baisse`, sens: "-" });
+      else if (f >= 1.07) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en hausse`, sens: "+" });
+    }
+
+    // 3. Saison du mois. La base est une moyenne sur 365 jours, donc sans
+    //    saison : sans ce coefficient décembre (1 009 €/j aux bornes en 2025)
+    //    serait estimé comme un mois moyen (893 €/j) et l'écran signalerait des
+    //    journées creuses qui n'en sont pas.
+    const mois = Number(dateStr.slice(5, 7));
+    if (estim !== null && saisonnalite && saisonnalite.length === 12) {
+      const jm = (mo: number) => new Date(2026, mo, 0).getDate();
+      const tot = saisonnalite.reduce((s: number, x: any) => s + Number(x.ca_jour_bornes) * jm(x.mois), 0);
+      const jours = saisonnalite.reduce((s: number, x: any) => s + jm(x.mois), 0);
+      const annuel = tot / jours;
+      const cur = saisonnalite.find((x: any) => Number(x.mois) === mois);
+      if (cur && annuel > 0) {
+        const cs = Number(cur.ca_jour_bornes) / annuel;
+        estim *= cs;
+        if (cs <= 0.95) facteurs.push({ nom: "mois creux", sens: "-" });
+        else if (cs >= 1.05) facteurs.push({ nom: "mois chargé", sens: "+" });
+      }
+    }
+
+    // 4. Cycle de paie — hypothèse du gérant du 22/09, mesurée sur 12 mois.
+    //    ⚠️ SIGNAL À LA LIMITE : 8 mois sur 12 seulement vont dans le bon sens,
+    //    le −7,2 de la tranche 21-25 vaut ~1,7 erreur type. Crédible, pas établi.
+    //    Le creux est AVANT que les salaires tombent, pas en fin de mois : la
+    //    tranche 26-fin est au contraire la MEILLEURE de l'année.
+    const jourDuMois = Number(dateStr.slice(8, 10));
+    const coefPaie = jourDuMois <= 5 ? 1.065 : jourDuMois <= 10 ? 1.033
+      : jourDuMois <= 15 ? 0.912 : jourDuMois <= 20 ? 0.980
+      : jourDuMois <= 25 ? 0.928 : 1.074;
+    if (estim !== null) {
+      estim *= coefPaie;
+      if (coefPaie <= 0.95) facteurs.push({ nom: `tranche de paie du ${jourDuMois <= 15 ? "11-15" : "21-25"}`, sens: "-" });
+      else if (coefPaie >= 1.05) facteurs.push({ nom: "tranche de paie favorable", sens: "+" });
+    }
+
+    // 5. Météo : seul le malus mesuré est appliqué (pluie ≥ 5 mm ou ≥ 30 °C).
+    //    Le froid est RÉFUTÉ et n'entre pas dans le calcul.
+    if (estim !== null && meteoDure) {
+      estim *= 0.85;
+      facteurs.push({ nom: chaud ? `chaleur ${Math.round(tmax!)}°` : `pluie ${pluie.toFixed(0)} mm`, sens: "-" });
+    }
+
+    // 6. Témoin de l'an passé, à 25 % et jamais plus.
+    if (estim !== null && temoin !== null) estim = 0.75 * estim + 0.25 * temoin;
+
+    // 7. Un événement annoncé coûte −478 € en moyenne, 5 fois sur 5 dans le même
+    //    sens. C'est de très loin le plus gros facteur de la liste.
+    if (estim !== null && evenements.length) {
+      estim -= 478;
+      facteurs.push({ nom: "événement annoncé", sens: "-" });
+    }
+    if (st && facteurs.length === 0) facteurs.push({ nom: "aucun facteur particulier", sens: "0" });
+
     let niveau: "vert" | "orange" | "rouge" = "vert";
     let raison = "Journée normalement au-dessus de 700 €";
     if (st && st.pctBas >= 60) {
@@ -2876,7 +2964,7 @@ export default function App() {
       raison = chaud ? `Forte chaleur annoncée (${Math.round(tmax!)}°) — environ −15 % de passage`
         : `Pluie annoncée (${pluie.toFixed(0)} mm) — environ −15 % de passage`;
     }
-    return { niveau, raison, st, temoin, temoinDate, meteo: m, evenements };
+    return { niveau, raison, st, temoin, temoinDate, meteo: m, evenements, estim, facteurs };
   }
 
   function jourNomCourt(dow: number) {
@@ -4542,7 +4630,10 @@ export default function App() {
                       Le feu vient du <b style={{ color: "#a07848" }}>jour de semaine</b> et des
                       <b style={{ color: "#a07848" }}> événements annoncés</b>. Le chiffre de l'an passé est
                       indicatif : il se trompe 57 % du temps et ne compte pas dans le feu.
-                      <b style={{ color: "#a07848" }}> Aucun CA n'est prédit</b> — une journée varie de ±300 €.
+                      Les journées estimées <b style={{ color: "#f5a623" }}>sous 750 €</b> portent la liste de
+                      leurs facteurs — jour de semaine, tendance récente, saison, cycle de paie, pluie,
+                      événement. <b style={{ color: "#a07848" }}>Aucun montant n'est affiché</b> : une journée
+                      varie de ±300 €, et le meilleur modèle se trompe encore de ±178 €.
                       La semaine est le premier niveau où le signal dépasse le bruit.
                     </div>
                   </div>
@@ -4662,6 +4753,25 @@ export default function App() {
                               !p.meteo
                             )}
                           </div>
+                          {/* 🔴 SEULES les journées estimées sous 750 € sont
+                              signalées, à la demande du gérant (29/11/2026) :
+                              au-dessus, l'estimation n'apporte rien et ajouterait
+                              du bruit sur six jours de la semaine.
+                              Le MONTANT n'est jamais écrit — ±178 € d'erreur
+                              journalière le rendrait faux par construction. On
+                              affiche le franchissement du seuil et les facteurs
+                              qui l'expliquent, c'est-à-dire ce sur quoi on peut
+                              agir ou se préparer. */}
+                          {p.estim !== null && p.estim < 750 && (
+                            <div style={{ marginTop: "0.5rem", paddingTop: "0.5rem", borderTop: `1px solid ${col}33` }}>
+                              <div style={{ color: "#f5a623", fontSize: "0.7rem", fontWeight: 700 }}>
+                                ⚠️ Prévision sous 750 €
+                              </div>
+                              <div style={{ color: "#8a7a68", fontSize: "0.64rem", marginTop: "0.15rem" }}>
+                                {p.facteurs.map(f => (f.sens === "-" ? "↓ " : f.sens === "+" ? "↑ " : "") + f.nom).join(" · ")}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
