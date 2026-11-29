@@ -2411,6 +2411,59 @@ Veilles automatiques en cours, qui n'écrivent que quand elles trouvent quelque
 chose : **locaux à Tanger** (lundis et jeudis) et **Chaussée d'Ixelles**
 (quotidienne).
 
+### 🟢 Veille manifs et grèves — en service depuis le 30/11/2026
+
+Chaque **lundi 7h41**, dans la session principale : recherche de ce qui est annoncé
+à Bruxelles pour les 7 jours qui viennent et qui peut couper le flux piéton de la
+Rue Neuve — manif (surtout Nord→Midi par la Petite Ceinture), grève STIB/SNCB,
+férié, gros événement au centre, alerte IRM. Chaque journée concernée reçoit une
+ligne dans `jours_speciaux`.
+
+🔴 **Deux types, à ne pas confondre** : `type = 'prevision'` pour l'annoncé à
+l'avance, `type = 'incident'` pour le constaté après coup (fuite d'eau du 26/08,
+manif du 23/11). Une `prevision` qui ne s'est pas réalisée reste en base — c'est
+elle qui permettra de savoir si la veille sert à quelque chose.
+
+**Pourquoi cette veille et pas un calendrier prédictif** (demande du gérant du
+29/11, étudiée et réorientée) : le témoin de l'année passée **prédit mal**. Mesuré
+sur 122 jours, témoin = date − 364 (même jour de semaine) :
+
+| | |
+|---|---|
+| Corrélation 2026 / 2025 | **0,67** — portée surtout par le jour de semaine |
+| Quand 2025 était < 700 €, 2026 l'est aussi | **43 %** |
+| Taux de base d'un jour < 700 € | 23 % |
+
+Le témoin double les chances d'avoir raison et **se trompe encore 57 % du temps**.
+Afficher « l'année dernière à cette date » comme une prévision ferait retirer
+quelqu'un un jour à 1 100 €. **Ne pas construire d'écran qui annonce un CA prédit :
+avec ~300 € d'écart-type par jour, c'est faux par construction.** Un niveau de
+risque, oui ; un chiffre, non.
+
+### Les jours < 700 € — mesuré sur les 12 derniers mois, aux bornes
+
+| Jour | Jours < 700 € | Moyenne | Écart-type |
+|---|---|---|---|
+| **Dimanche** | **80 %** (41/51) | 526 € | 188 € |
+| Mardi | 37 % | 823 € | 302 € |
+| Jeudi | 35 % | 790 € | 281 € |
+| Lundi | 27 % | 885 € | 312 € |
+| Mercredi | 19 % | 929 € | 271 € |
+| Vendredi | 19 % | 907 € | 310 € |
+| **Samedi** | **4 %** (2/52) | 1 447 € | 347 € |
+
+🔴 **Le dimanche est le SEUL jour où un effectif réduit se discute sur données** —
+4 dimanches sur 5 sont sous 700 €, et c'est structurel, sans besoin de météo ni de
+témoin. Le samedi quasi jamais (2 fois sur 52).
+
+⚠️ **« Mettre juste un employé » rouvre une règle que le gérant a posée lui-même** :
+*« 2 personnes tous les jours, 3 le samedi, sans exception »* (12/08, réaffirmée le
+13/09), et le 25/09 a montré qu'une personne seule ne tient 1 025 € **qu'en coupant
+Uber**. La décision lui appartient, mais la donnée ne la tranche que le dimanche.
+**Alternative recommandée, déjà chiffrée pour le jeudi 14h-17h : couper des HEURES
+sur le creux d'après-midi plutôt qu'une personne sur la journée** — on garde deux
+personnes à l'ouverture et à la pointe de 17h, personne n'est jamais seul.
+
 ## 🔴 SÉCURITÉ ET SAUVEGARDES — constat du 26/11/2026, RIEN N'EST RÉGLÉ
 
 Audit déclenché par un mail Supabase « Action required: security vulnerabilities ».
