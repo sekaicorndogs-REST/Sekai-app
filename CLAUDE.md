@@ -2519,11 +2519,62 @@ C'est la démonstration chiffrée de la règle du 22/09 : **le premier niveau o�
 dépasse le bruit est la semaine.** Une prévision hebdomadaire à ±10 % est utilisable pour
 décider d'un effectif ; une prévision journalière à ±18 % ne l'est pas.
 
-⚠️ **L'apport de la météo ORDINAIRE n'est PAS mesuré.** `archive-api.open-meteo.com` est
-bloqué par le proxy sortant (HTTP 000), et cette session ne peut pas changer
-d'environnement. Pour le tester il faut **ajouter cet hôte à l'environnement `Sekai-app`**
-(Paramètres) puis démarrer une session dessus. Marge de progression maximale : les ±176 €
-d'erreur des jours normaux, dont la météo n'expliquera qu'une part.
+### 🟡 FROID ET CHALEUR — hypothèse du gérant, ajoutée à l'écran, PAS ENCORE MESURÉE
+
+Le gérant, le 29/11/2026 : *« si froid moins de client et si trop chaud moins de client
+aussi »* — un flux piéton qui tombe aux **deux** extrêmes.
+
+**Ajouté à l'onglet « La semaine »**, en orange seulement (jamais rouge) :
+
+| Seuil | Message |
+|---|---|
+| tmax ≤ **4 °C** | « Froid annoncé (n°) — moins de passage » |
+| tmax ≥ **28 °C** | « Forte chaleur annoncée (n°) — moins de passage » |
+| pluie ≥ **8 mm** | « Forte pluie annoncée » |
+
+🔴 **CES TROIS SEUILS SONT DES HYPOTHÈSES, PAS DES MESURES.** Ne pas les présenter comme
+un résultat. Les deux seuls points d'appui existants sont des **extrêmes** :
+- tempête Austen du 23/10/2026 (alerte orange vent) : **−604 €** sur la journée ;
+- froid record du 22-28/11/2026 (le plus froid depuis 1998) : −31 % sur la semaine,
+  **mais mêlé à la manif du 23/11** — non imputable au seul froid.
+
+⚠️ **La moitié « trop chaud » est la plus fragile, et les données disponibles vont plutôt
+CONTRE elle** : Bruxelles dépasse rarement 28 °C, et **juillet et août 2026, les mois les
+plus chauds, sont les MEILLEURS de l'année** (1 278 et 1 186 €/jour). Si un effet chaleur
+existe, il est noyé dans la saison touristique. À trancher par la mesure, pas par
+l'intuition — dans un sens comme dans l'autre.
+
+### 🔴 POURQUOI ON NE PEUT PAS MESURER LA MÉTÉO — et ce qui a été mis en place
+
+`archive-api.open-meteo.com` est **injoignable depuis les sessions Claude** : échec dès la
+résolution DNS (`getaddrinfo ENOTFOUND`), par appel direct **comme par WebFetch**, et
+cette session ne peut pas changer d'environnement. **Il n'existe donc aucune série météo
+passée à croiser avec `ventes`.** Testé le 29/11/2026, les deux voies, ne pas réessayer
+tel quel.
+
+✅ **Table `meteo_jour` créée le 29/11/2026** (`date`, `tmax`, `tmin`, `pluie_mm`,
+`code_wmo`, `releve_le`). **L'app l'alimente elle-même** : à chaque ouverture de
+Horaires → La semaine, la prévision Open-Meteo reçue par le NAVIGATEUR est écrite en
+upsert sur la date. On se constitue ainsi la série qui manque, à partir du 29/11/2026.
+
+**Dans ~3 mois, le test devient possible** : croiser `meteo_jour` avec le CA quotidien,
+en neutralisant le jour de semaine, et regarder si la relation température/CA est bien en
+U. ⚠️ Il faudra au moins un hiver **et** un été pour tester les deux moitiés.
+
+⚠️ L'écriture est **silencieuse en cas d'échec** (volontaire : la météo ne doit jamais
+casser l'écran). Donc **vérifier de temps en temps que `meteo_jour` se remplit** —
+`select count(*), max(date) from meteo_jour;`. Si elle reste vide, personne ne le verra.
+⚠️ Elle ne se remplit que **les jours où un admin ouvre l'onglet**. Les trous sont donc
+normaux au début ; la prévision sur 14 jours les comble en partie d'avance.
+
+⚠️ `meteo_jour` rejoint les tables sans RLS (anon peut lire et écrire). Sans gravité —
+c'est de la donnée météo publique — mais à inclure dans le chantier RLS.
+
+**Les deux autres voies, si on veut la réponse plus vite :** ajouter
+`archive-api.open-meteo.com` à l'environnement `Sekai-app` puis démarrer une session
+dessus, ce qui donnerait l'historique complet et la réponse en une fois.
+Marge de progression maximale, quoi qu'il arrive : les **±176 €** d'erreur des jours
+normaux, dont la météo n'expliquera qu'une part.
 
 ### 🟢 L'onglet « La semaine » — construit le 29/11/2026
 

@@ -586,6 +586,38 @@ async function fetchMeteo() {
   return out;
 }
 
+/**
+ * Enregistre la météo du jour dans `meteo_jour`.
+ *
+ * 🔴 RAISON D'ÊTRE, à ne pas supprimer : l'historique météo d'Open-Meteo
+ * (`archive-api.open-meteo.com`) est INJOIGNABLE depuis les sessions Claude — le
+ * proxy sortant échoue dès la résolution DNS. L'effet du froid et de la chaleur
+ * sur le CA n'a donc JAMAIS pu être mesuré sur le passé. En écrivant chaque jour
+ * ce que la prévision annonce, on se constitue nous-mêmes la série qui manque :
+ * dans quelques mois, `meteo_jour` croisée avec `ventes` donnera la réponse.
+ *
+ * L'écriture est en upsert sur la date : repasser sur l'écran met simplement la
+ * ligne à jour avec la prévision la plus récente. Elle est silencieuse — si elle
+ * échoue, l'écran fonctionne quand même.
+ */
+async function enregistrerMeteo(jours: Record<string, any>) {
+  const lignes = Object.entries(jours)
+    .filter(([, m]: any) => typeof m?.tmax === "number")
+    .map(([date, m]: any) => ({
+      date,
+      tmax: m.tmax ?? null,
+      tmin: m.tmin ?? null,
+      pluie_mm: m.pluie ?? null,
+      code_wmo: typeof m.code === "number" ? m.code : null,
+    }));
+  if (!lignes.length) return;
+  await fetch(`${SUPABASE_URL}/rest/v1/meteo_jour?on_conflict=date`, {
+    method: "POST",
+    headers: { ...HEADERS, Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify(lignes),
+  });
+}
+
 /** Libellé court d'un code météo WMO, pour l'afficher sans dépendre d'icônes. */
 function meteoLabel(code: number): string {
   // Code absent : on ne devine pas. Sans ce garde-fou, `undefined` tombait dans
@@ -2768,9 +2800,29 @@ export default function App() {
 
     const evenements = joursSpeciaux.filter((j: any) => String(j.date) === dateStr);
     const m = meteo[dateStr] || null;
-    // Météo dure : forte pluie sur la journée, ou gel permanent. Les deux ont
-    // coïncidé avec des creux réels (l'épisode de froid du 22-28/11/2026).
-    const meteoDure = !!m && ((m.pluie ?? 0) >= 8 || (m.tmax ?? 99) <= 2);
+
+    // 🟡 MÉTÉO DURE — hypothèse du gérant (29/11/2026) : il fait moins de monde
+    // Rue Neuve quand il fait TROP FROID comme quand il fait TROP CHAUD, parce
+    // que le flux piéton d'une rue commerçante tombe aux deux extrêmes.
+    //
+    // ⚠️ LES TROIS SEUILS SONT DES HYPOTHÈSES, PAS DES MESURES. L'effet de la
+    // météo ordinaire n'a jamais pu être chiffré : `archive-api.open-meteo.com`
+    // est injoignable depuis les sessions Claude (échec DNS), donc il n'existe
+    // aucune série météo passée à croiser avec `ventes`. C'est précisément ce
+    // que `meteo_jour` construit à partir d'aujourd'hui.
+    //
+    // Les deux seuls points d'appui réels, tous deux à l'extrême :
+    //  · tempête Austen du 23/10/2026 (alerte orange vent) : −604 € sur la journée ;
+    //  · froid record du 22-28/11/2026 (le plus froid depuis 1998) : −31 % sur
+    //    la semaine, mais mêlé à la manif du 23/11, donc non imputable au seul froid.
+    // Rien du tout sur la chaleur : Bruxelles dépasse rarement 28 °C, et les
+    // mois les plus chauds (juillet, août 2026) sont les MEILLEURS de l'année —
+    // ce qui, en l'état, va plutôt CONTRE la moitié « trop chaud » de l'hypothèse.
+    const pluie = m ? (m.pluie ?? 0) : 0;
+    const tmax = m && typeof m.tmax === "number" ? m.tmax : null;
+    const froid = tmax !== null && tmax <= 4;
+    const chaud = tmax !== null && tmax >= 28;
+    const meteoDure = !!m && (pluie >= 8 || froid || chaud);
 
     let niveau: "vert" | "orange" | "rouge" = "vert";
     let raison = "Journée normalement au-dessus de 700 €";
@@ -2788,7 +2840,9 @@ export default function App() {
       raison = evenements.map((e: any) => e.motif).join(" · ");
     } else if (meteoDure && niveau === "vert") {
       niveau = "orange";
-      raison = (m.pluie ?? 0) >= 8 ? "Forte pluie annoncée" : "Gel annoncé toute la journée";
+      raison = froid ? `Froid annoncé (${Math.round(tmax!)}°) — moins de passage`
+        : chaud ? `Forte chaleur annoncée (${Math.round(tmax!)}°) — moins de passage`
+        : `Forte pluie annoncée (${pluie.toFixed(0)} mm)`;
     }
     return { niveau, raison, st, temoin, temoinDate, meteo: m, evenements };
   }
@@ -4153,7 +4207,7 @@ export default function App() {
           </div>
           <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
             {[{id:"heures",label:"Calendrier",Icon:Calendar},...(isAdmin?[{id:"week",label:"La semaine",Icon:CalendarDays}]:[]),{id:"events",label:"Events",Icon:PartyPopper},{id:"stats",label:"Stats",Icon:TrendingUp},...(isAdmin?[{id:"suivi",label:"Suivi",Icon:Star},{id:"fermeture",label:"Fermeture",Icon:Lock}]:[])].map(tab => (
-              <button key={tab.id} onClick={() => { if (tab.id === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); } else { setHoraireView(tab.id); if (tab.id === "suivi") loadAmendes(); if (tab.id === "heures") { fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "events") loadEventWorkers(); if (tab.id === "week") { if (!ventes.length) loadVentes(); fetchMeteo().then(setMeteo).catch(() => { /* la météo est un bonus, l'écran marche sans */ }); } } }}
+              <button key={tab.id} onClick={() => { if (tab.id === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); } else { setHoraireView(tab.id); if (tab.id === "suivi") loadAmendes(); if (tab.id === "heures") { fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "events") loadEventWorkers(); if (tab.id === "week") { if (!ventes.length) loadVentes(); fetchMeteo().then(m => { setMeteo(m); enregistrerMeteo(m).catch(() => { /* l'archivage ne doit jamais casser l'écran */ }); }).catch(() => { /* la météo est un bonus, l'écran marche sans */ }); } } }}
                 style={{ background: horaireView === tab.id ? "#e8213a" : "#fff", color: horaireView === tab.id ? "#fff" : "#a07848", border: `1px solid ${horaireView === tab.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", flexShrink: 0, whiteSpace: "nowrap", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
                 <tab.Icon size={14} /> {tab.label}
               </button>
