@@ -2869,10 +2869,17 @@ trappe**, pas un CA annoncé.
 | 6 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
 | 7 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
 
-🔴 **Le montant n'est JAMAIS affiché**, et la règle « aucun CA prédit » tient toujours :
-l'écran écrit « ⚠️ Prévision sous 750 € » puis la liste des facteurs. L'erreur journalière
-du meilleur modèle est de ±178 €, donc un chiffre serait faux par construction.
-**Ne pas « améliorer » l'écran en affichant l'euro.**
+🔴 **DÉCISION RENVERSÉE LE MÊME JOUR — la prévision est affichée sur CHAQUE jour.**
+Le gérant : *« dans chaque jour dans l'app précise tes prévues pour qu'on puisse encore
+plus s'adapter »*. La règle « aucun CA prédit », que j'avais posée quelques heures plus
+tôt, **ne s'applique plus** : c'est un choix assumé du gérant, pas un oubli.
+**Ne pas remasquer le montant.**
+
+**Ce qui la remplace, et qui est obligatoire :** le montant est toujours accompagné de
+sa **fourchette ±178 €** (« ~805 € · entre 627 et 983 € ») et de la liste des facteurs.
+C'est ce qui empêche de lire une estimation comme une mesure — 30 % des jours seulement
+tombent à ±100 € près. **Ne jamais retirer la fourchette ni les facteurs.**
+Les journées sous 750 € gardent en plus un « ⚠️ sous 750 € » en orange.
 
 🔴 **Le bornage ±30 % de la brique n°2 n'est pas cosmétique** : sans lui, le lundi 23/11
 (manif, 307 €) tirerait toutes les estimations de lundi vers le bas pendant un mois.
