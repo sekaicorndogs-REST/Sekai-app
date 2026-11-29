@@ -2816,6 +2816,104 @@ export default function App() {
     return out;
   }, [caParDate]);
 
+  /**
+   * COEFFICIENT « APPROCHE DE NOËL » — mesuré le 29/11/2026 sur décembre 2025.
+   *
+   * 🔴 CE N'EST PAS LE MARCHÉ DE NOËL. J'avais d'abord annoncé au gérant que
+   * Plaisirs d'Hiver valait « +16 points » à son ouverture. C'était FAUX : un
+   * artefact de découpage (ma période « avant » contenait la semaine effondrée du
+   * 17/11/2025 à 71 %). Le marché a ouvert le 28/11/2025 et la première semaine
+   * pleine qui suit fait 86 %, soit MOINS que les semaines d'avant. Il n'y a aucune
+   * marche d'escalier : il y a une montée progressive vers le 25 décembre.
+   *
+   * Semaine par semaine en 2025, en % de la norme du jour de semaine :
+   *   01/12 → 86 %   08/12 → 107 %   15/12 → 125 %   22/12 → 132 %
+   *
+   * Les coefficients ci-dessous sont RELATIFS À LA MOYENNE DE DÉCEMBRE, pour se
+   * multiplier proprement avec la brique saison (décembre ×1,13) sans la compter
+   * deux fois. Contrôle : début décembre 1,13 × 0,743 = 0,84, et le réel 2025 du
+   * 01-07/12 vaut 746 € contre 893 € de moyenne annuelle, soit 0,835. Ça tombe juste.
+   *
+   * ⚠️ UN SEUL DÉCEMBRE OBSERVÉ, 7 journées par tranche. L'amplitude est grande
+   * (0,74 → 1,33) et la progression est monotone, ce qui rassure, mais le signe
+   * comme la taille reposent sur une seule année.
+   */
+  function coefNoel(dateStr: string): { coef: number; nom: string } {
+    if (Number(dateStr.slice(5, 7)) !== 12) return { coef: 1, nom: "" };
+    const jour = Number(dateStr.slice(8, 10));
+    const versNoel = 25 - jour;                       // 24 le 1er décembre, 0 le 25
+    if (versNoel >= 18) return { coef: 0.743, nom: "début décembre, loin de Noël" };
+    if (versNoel >= 11) return { coef: 0.922, nom: "Noël encore loin" };
+    if (versNoel >= 4) return { coef: 1.079, nom: "approche de Noël" };
+    if (versNoel >= 0) return { coef: 1.325, nom: "derniers jours avant Noël" };
+    return { coef: 1.083, nom: "entre Noël et Nouvel An" };
+  }
+
+  /**
+   * Les cinq briques multiplicatives du modèle, sans la météo, sans le témoin et
+   * sans la traîne. Sert à DEUX choses : l'estimation d'un jour à venir, et la
+   * mesure de l'écart d'un jour passé — il faut la même règle des deux côtés,
+   * sinon la traîne mesurerait un écart à autre chose qu'au modèle.
+   */
+  function baseAttendue(dateStr: string) {
+    const dow = new Date(dateStr + "T12:00:00").getDay();
+    const st = statsJourSemaine?.[dow] || null;
+    let valeur: number | null = st ? st.moyenne : null;
+
+    // Tendance récente, bornée à ±30 % pour qu'un incident isolé (la manif du
+    // 23/11 à 307 € un lundi) ne déforme pas tous les lundis pendant un mois.
+    let cTend = 1;
+    if (st && st.moyenne > 0 && st.moy4 > 0) cTend = Math.min(1.3, Math.max(0.7, st.moy4 / st.moyenne));
+
+    // Saison du mois : la base est une moyenne sur 365 jours, donc sans saison.
+    let cSaison = 1;
+    if (saisonnalite && saisonnalite.length === 12) {
+      const jm = (mo: number) => new Date(2026, mo, 0).getDate();
+      const tot = saisonnalite.reduce((s: number, x: any) => s + Number(x.ca_jour_bornes) * jm(x.mois), 0);
+      const jours = saisonnalite.reduce((s: number, x: any) => s + jm(x.mois), 0);
+      const annuel = tot / jours;
+      const cur = saisonnalite.find((x: any) => Number(x.mois) === Number(dateStr.slice(5, 7)));
+      if (cur && annuel > 0) cSaison = Number(cur.ca_jour_bornes) / annuel;
+    }
+
+    // Cycle de paie — le creux est AVANT que les salaires tombent, pas après.
+    const jm2 = Number(dateStr.slice(8, 10));
+    const cPaie = jm2 <= 5 ? 1.065 : jm2 <= 10 ? 1.033 : jm2 <= 15 ? 0.912
+      : jm2 <= 20 ? 0.980 : jm2 <= 25 ? 0.928 : 1.074;
+
+    const n = coefNoel(dateStr);
+    if (valeur !== null) valeur = valeur * cTend * cSaison * cPaie * n.coef;
+    return { valeur, cTend, cSaison, cPaie, cNoel: n.coef, noelNom: n.nom };
+  }
+
+  /**
+   * EFFET DE TRAÎNE : ce que les jours précédents disent du jour demandé.
+   * Renvoie null dès qu'une condition n'est pas remplie — mieux vaut pas de
+   * correction qu'une correction fondée sur une journée aberrante.
+   */
+  function traine(dateStr: string): { coef: number } | null {
+    const res = (decalage: number): number | null => {
+      const d = new Date(dateStr + "T12:00:00");
+      d.setDate(d.getDate() - decalage);
+      const k = isoLocal(d);
+      const reel = caParDate[k];
+      if (!reel) return null;
+      // 🔴 Un jour à incident (manif du 23/11 à 307 €) ne doit JAMAIS servir
+      //    d'entrée : la traîne répéterait l'incident le lendemain.
+      if (joursSpeciaux.some((j: any) => String(j.date) === k)) return null;
+      const attendu = baseAttendue(k).valeur;
+      if (!attendu || attendu <= 0) return null;
+      return reel / attendu - 1;
+    };
+    const r1 = res(1);
+    if (r1 === null) return null;         // sans la veille, pas de traîne
+    const r2 = res(2);
+    const brut = 0.30 * r1 + (r2 !== null ? 0.10 * r2 : 0);
+    // Garde-fou : une correction de plus de ±20 % viendrait forcément d'une
+    // journée aberrante qu'on n'a pas su écarter.
+    return { coef: 1 + Math.max(-0.2, Math.min(0.2, brut)) };
+  }
+
   /** Tout ce que l'écran affiche pour une journée. Aucun CA prédit. */
   function previsionJour(dateStr: string) {
     const dow = new Date(dateStr + "T12:00:00").getDay();
@@ -2899,49 +2997,22 @@ export default function App() {
     // savoir simplement quel jour on est (±207 €) : d'où les 25 % et pas plus.
     const facteurs: { nom: string; sens: "+" | "-" | "0" }[] = [];
 
-    // 1. Jour de semaine : la base.
-    let estim: number | null = st ? st.moyenne : null;
+    // Briques 1 à 5 : jour de semaine × tendance × saison × paie × Noël.
+    // Le calcul vit dans `baseAttendue()` parce que l'effet de traîne en a besoin
+    // lui aussi, pour mesurer l'écart des jours passés à CE MÊME modèle.
+    const b = baseAttendue(dateStr);
+    let estim: number | null = b.valeur;
 
-    // 2. Tendance récente, bornée à ±30 % pour qu'un incident isolé (la manif
-    //    du 23/11 à 307 € un lundi) ne déforme pas toutes les estimations de ce
-    //    jour de semaine pendant un mois.
-    if (estim !== null && st && st.moyenne > 0 && st.moy4 > 0) {
-      const f = Math.min(1.3, Math.max(0.7, st.moy4 / st.moyenne));
-      estim *= f;
-      if (f <= 0.93) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en baisse`, sens: "-" });
-      else if (f >= 1.07) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en hausse`, sens: "+" });
-    }
+    if (b.cTend <= 0.93) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en baisse`, sens: "-" });
+    else if (b.cTend >= 1.07) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en hausse`, sens: "+" });
+    if (b.cSaison <= 0.95) facteurs.push({ nom: "mois creux", sens: "-" });
+    else if (b.cSaison >= 1.05) facteurs.push({ nom: "mois chargé", sens: "+" });
+    if (b.cNoel <= 0.95) facteurs.push({ nom: b.noelNom, sens: "-" });
+    else if (b.cNoel >= 1.05) facteurs.push({ nom: b.noelNom, sens: "+" });
 
-    // 3. Saison du mois. La base est une moyenne sur 365 jours, donc sans
-    //    saison : sans ce coefficient décembre (1 009 €/j aux bornes en 2025)
-    //    serait estimé comme un mois moyen (893 €/j) et l'écran signalerait des
-    //    journées creuses qui n'en sont pas.
-    const mois = Number(dateStr.slice(5, 7));
-    if (estim !== null && saisonnalite && saisonnalite.length === 12) {
-      const jm = (mo: number) => new Date(2026, mo, 0).getDate();
-      const tot = saisonnalite.reduce((s: number, x: any) => s + Number(x.ca_jour_bornes) * jm(x.mois), 0);
-      const jours = saisonnalite.reduce((s: number, x: any) => s + jm(x.mois), 0);
-      const annuel = tot / jours;
-      const cur = saisonnalite.find((x: any) => Number(x.mois) === mois);
-      if (cur && annuel > 0) {
-        const cs = Number(cur.ca_jour_bornes) / annuel;
-        estim *= cs;
-        if (cs <= 0.95) facteurs.push({ nom: "mois creux", sens: "-" });
-        else if (cs >= 1.05) facteurs.push({ nom: "mois chargé", sens: "+" });
-      }
-    }
-
-    // 4. Cycle de paie — hypothèse du gérant du 22/09, mesurée sur 12 mois.
-    //    ⚠️ SIGNAL À LA LIMITE : 8 mois sur 12 seulement vont dans le bon sens,
-    //    le −7,2 de la tranche 21-25 vaut ~1,7 erreur type. Crédible, pas établi.
-    //    Le creux est AVANT que les salaires tombent, pas en fin de mois : la
-    //    tranche 26-fin est au contraire la MEILLEURE de l'année.
     const jourDuMois = Number(dateStr.slice(8, 10));
-    const coefPaie = jourDuMois <= 5 ? 1.065 : jourDuMois <= 10 ? 1.033
-      : jourDuMois <= 15 ? 0.912 : jourDuMois <= 20 ? 0.980
-      : jourDuMois <= 25 ? 0.928 : 1.074;
+    const coefPaie = b.cPaie;
     if (estim !== null) {
-      estim *= coefPaie;
       if (coefPaie <= 0.95) facteurs.push({ nom: `tranche de paie du ${jourDuMois <= 15 ? "11-15" : "21-25"}`, sens: "-" });
       else if (coefPaie >= 1.05) facteurs.push({ nom: "tranche de paie favorable", sens: "+" });
     }
@@ -2953,7 +3024,29 @@ export default function App() {
       facteurs.push({ nom: chaud ? `chaleur ${Math.round(tmax!)}°` : `pluie ${pluie.toFixed(0)} mm`, sens: "-" });
     }
 
-    // 6. Témoin de l'an passé, à 25 % et jamais plus.
+    // 6. EFFET DE TRAÎNE — mesuré le 29/11/2026 sur 420 jours : l'écart d'une
+    //    journée à sa norme est corrélé à 0,51 avec celui de la veille, et à 0,35
+    //    avec l'avant-veille. Si hier a fait +20 % au-dessus de sa norme,
+    //    aujourd'hui tend à faire +10 %.
+    //
+    //    💡 Son intérêt n'est pas le gain brut (~−15 % d'erreur) mais le fait qu'il
+    //    capte CE QU'ON N'A PAS IDENTIFIÉ : vague de froid, chantier dans la rue,
+    //    concurrent, Ramadan, approche de Noël… tout ce qui dure plus d'un jour
+    //    laisse sa trace dans la veille sans qu'on ait à nommer la cause.
+    //
+    //    ⚠️ Les poids sont VOLONTAIREMENT plus faibles que la théorie (0,45 et 0,12
+    //    par la régression AR(2)) : la corrélation a été mesurée contre une simple
+    //    moyenne glissante, alors qu'ici la base est déjà corrigée de la saison, du
+    //    cycle de paie et de Noël. Une partie de l'autocorrélation est donc déjà
+    //    expliquée ailleurs, et la reprendre en entier compterait deux fois.
+    const tr = traine(dateStr);
+    if (estim !== null && tr) {
+      estim *= tr.coef;
+      if (tr.coef <= 0.95) facteurs.push({ nom: "jours précédents en dessous", sens: "-" });
+      else if (tr.coef >= 1.05) facteurs.push({ nom: "jours précédents au-dessus", sens: "+" });
+    }
+
+    // 7. Témoin de l'an passé, à 25 % et jamais plus.
     if (estim !== null && temoin !== null) estim = 0.75 * estim + 0.25 * temoin;
 
     // 7. Un événement annoncé coûte −478 € en moyenne, 5 fois sur 5 dans le même
