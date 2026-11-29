@@ -2411,6 +2411,41 @@ Veilles automatiques en cours, qui n'écrivent que quand elles trouvent quelque
 chose : **locaux à Tanger** (lundis et jeudis) et **Chaussée d'Ixelles**
 (quotidienne).
 
+### 🟢 Contrôle d'ouverture — en service depuis le 30/11/2026
+
+**Demandé par le gérant le 29/11.** Trois tâches programmées dans la session principale,
+une par type de journée, parce que les horaires diffèrent :
+
+| Tâche | Heure | Ouverture attendue |
+|---|---|---|
+| Semaine | **12h20** (lun-ven) | 12h |
+| Samedi | **13h20** | 13h |
+| Dimanche | **14h20** | 14h |
+
+Chacune lit la première commande du jour dans `ventes` (lignes webhook, converties en
+heure de Bruxelles). **Si le magasin a vendu : une seule ligne, « ✅ Ouvert à 12h07, RAS ».
+Sinon : une alerte de deux ou trois lignes.**
+
+**Pourquoi c'est le point le plus rentable du dossier** — quatre ouvertures tardives
+trouvées en fouillant, sans les chercher :
+
+| Jour | Ouverture | Perte estimée |
+|---|---|---|
+| jeu 26/11/2026 | 13h02 | **−130 €** |
+| mer 07/01/2026 | 16h11 | **−628 €** |
+| ven 09/01/2026 | 14h27 | **−802 €** |
+| dim 21/06/2026 | 16h13 | **−384 €** |
+
+**Plus de 1 900 € sur les seuls jours regardés.** À comparer aux ~110 € que rapporte
+l'ouverture avancée du week-end : **une ouverture ratée coûte plusieurs fois ce qu'une
+ouverture avancée rapporte.**
+
+🔴 **Le seuil d'alerte reste l'horaire OFFICIEL**, pas l'ouverture avancée du week-end :
+celle-ci est un bonus, pas une obligation, et alerter dessus ne produirait que du bruit.
+
+⚠️ **Une absence de vente ne prouve pas que le magasin est fermé** — le webhook peut être
+en panne. Les alertes posent la question, elles ne concluent pas.
+
 ### 🟢 Veille manifs et grèves — en service depuis le 30/11/2026
 
 Chaque **lundi 7h41**, dans la session principale : recherche de ce qui est annoncé
