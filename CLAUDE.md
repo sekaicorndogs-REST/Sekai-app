@@ -2920,7 +2920,6 @@ trappe**, pas un CA annoncé.
 | 3 | **Saison du mois** (`saisonnalite` / moyenne annuelle) | déc. ×1,13, janv. ×0,9 | ✅ |
 | 4 | Cycle de paie | 01-05 +6,5 % · 06-10 +3,3 % · **11-15 −8,8 %** · 16-20 −2 % · **21-25 −7,2 %** · **26-fin +7,4 %** | ⚠️ 8/12 mois |
 | 5 | Pluie ≥ 5 mm **ou** ≥ 30 °C | ×0,85 | ✅ 3σ |
-| 5bis | **Approche de Noël** *(décembre seulement)* | 0,743 → **1,325** | ⚠️ 1 seul décembre |
 | 6 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
 | 7 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
 
@@ -2939,7 +2938,7 @@ nommer la cause, pour ~−15 % d'erreur. Deux limites qui ont pu peser dans la d
 il n'anticipe aucun changement brutal, et son effet concret était minuscule sur les jours
 où on l'a vu tourner (−2 % sur le lundi 30/11).
 
-### La brique ajoutée le 29/11/2026
+### 🔴 LA BRIQUE « APPROCHE DE NOËL » A ÉTÉ CODÉE PUIS DÉSACTIVÉE — le 29/11/2026
 
 **APPROCHE DE NOËL** (`coefNoel`) — 🔴 **ce n'est PAS le marché de Noël.** J'avais
 d'abord annoncé que Plaisirs d'Hiver valait « +16 points » à son ouverture : **c'était un
@@ -2960,6 +2959,22 @@ montée vers le 25 : **86 % → 107 % → 125 % → 132 %**.
 (déc. ×1,13) **sans la compter deux fois**. Contrôle : 1,13 × 0,743 = 0,84, et le réel du
 01-07/12/2025 vaut 746 € contre 893 € de moyenne annuelle, soit 0,835 — ça tombe juste.
 ⚠️ **Un seul décembre observé, 7 journées par tranche.**
+
+🔴 **DÉSACTIVÉE LE JOUR MÊME, À LA DEMANDE DU GÉRANT** : *« pour mercredi tes prédictions
+sont trop [basses], mets comme il était juste avant »*. La brique faisait tomber le
+mercredi 02/12 de **925 € à 755 €**, et toute la première semaine de décembre de 13 à
+21 %. `coefNoel()` renvoie désormais 1 dans tous les cas.
+**C'est une décision, pas un oubli : ne pas la réactiver sans qu'il le redemande.**
+
+💡 **Et son jugement a un vrai fondement** : les coefficients ne reposent que sur UN
+décembre, et celui de 2025 porte l'effondrement de novembre juste avant — le niveau de
+référence du début décembre est donc peut-être anormalement bas. **C'est exactement la
+question que tranchera le recalage sur deux années début janvier 2027** (voir les Points
+ouverts). Les coefficients sont conservés en commentaire dans `App.tsx` pour ça.
+
+⚠️ **Si la brique est un jour réactivée, ne pas la réactiver en bloc** : la partie basse
+(0,743 début décembre) est celle que le gérant conteste ; la partie haute (1,325 avant
+Noël) n'a jamais été remise en cause et c'est la plus utile pour l'effectif.
 
 
 🔴 **DÉCISION RENVERSÉE LE MÊME JOUR — la prévision est affichée sur CHAQUE jour.**
