@@ -2826,7 +2826,14 @@ export default function App() {
     // ce qui, en l'état, va plutôt CONTRE la moitié « trop chaud » de l'hypothèse.
     const pluie = m ? (m.pluie ?? 0) : 0;
     const tmax = m && typeof m.tmax === "number" ? m.tmax : null;
-    const froid = tmax !== null && tmax <= 4;
+    // 🔴 Seuil de froid ABAISSÉ de 4 °C à 0 °C le 29/11/2026, après mesure.
+    // L'épisode froid et neigeux du 01-12/01/2026 (7 cm de neige à Uccle le 08)
+    // ne coûte que ~79 €/jour une fois les ouvertures tardives écartées et la
+    // comparaison faite À L'INTÉRIEUR de janvier — c'est DANS le bruit (l'erreur
+    // type sur 7 jours vaut ~113 €). Un seuil à 4 °C passerait donc des dizaines
+    // de journées en orange pour un effet non démontré. À 0 °C on ne retient que
+    // le gel franc toute la journée, le seul cas où un effet reste plausible.
+    const froid = tmax !== null && tmax <= 0;
     const chaud = tmax !== null && tmax >= 28;
     const meteoDure = !!m && (pluie >= 8 || froid || chaud);
 

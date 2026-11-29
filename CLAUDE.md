@@ -2581,7 +2581,54 @@ qui est le vrai enjeu (111 commandes un mardi).
 - La presse donne les températures d'**Uccle**, pas de la Rue Neuve (voir l'îlot de
   chaleur ci-dessous) : les seuils de l'app ne se comparent pas directement à ces chiffres.
 
-### Le FROID : un seul point d'appui, et il est contaminé
+### 🔴 LE FROID, LUI, N'EST PAS DÉMONTRÉ — mesuré le 29/11/2026
+
+Même méthode que pour la canicule. Épisode daté par la presse et l'IRM :
+**première décade de janvier 2026, froide et neigeuse**, 7 cm de neige à Uccle le 08/01,
+minimum national −12,2 °C à Elsenborn le 05, **redoux après le 12**.
+
+⚠️ **Piège de maille, à ne pas refaire :** pris brut, le 01-12/01 sort à −204 €/jour
+sous le modèle… **mais tout janvier est sous le modèle**, parce que le modèle est bâti
+sur une fenêtre glissante dominée par l'automne et que **janvier est le creux de
+l'année**. Il faut donc comparer **À L'INTÉRIEUR du mois**, pas au modèle.
+
+🔴 **Et deux journées « catastrophiques » étaient en fait des OUVERTURES TARDIVES** —
+exactement le même piège que le dimanche 21/06 :
+
+| Jour | Ouverture | Normale | CA |
+|---|---|---|---|
+| jeu 01/01 | 15h09 | *jour de l'An* | 175 € |
+| **mer 07/01** | **16h11** | 12h | 267 € |
+| **ven 09/01** | **14h27** | 12h | 206 € |
+
+Après nettoyage (ouvertures tardives écartées, et les 02-03/01 écartés aussi car
+**début des soldes**, +389 €/jour) :
+
+| Groupe de janvier 2026 | Jours | Écart au modèle |
+|---|---|---|
+| Ouvertures tardives *(écartées)* | 3 | −659 €/j |
+| Début des soldes *(écarté)* | 2 | +389 €/j |
+| **Froid et neige, horaires normaux** | **7** | **−228 €/j** |
+| **Après le redoux (13-31/01)** | **19** | **−149 €/j** |
+
+**L'effet du froid ressort donc à −79 €/jour** — et sur 7 jours, avec un écart-type
+journalier de ~300 €, l'erreur type vaut **±113 €**. 🔴 **−79 ± 113 : c'est DANS le
+bruit, l'effet n'est pas distinguable de zéro.**
+
+**Comparaison des deux moitiés de l'hypothèse :**
+
+| | Effet mesuré au pic | Verdict |
+|---|---|---|
+| **Trop chaud** (33,7 °C, juin) | **−500 €/jour** | ✅ **démontré** |
+| **Froid modéré** (neige, janvier) | −79 €/jour ± 113 | ❌ **non démontré** |
+| Froid sévère (−4,5 °C, nov.) | −31 % sur la semaine | ⚠️ mêlé à la manif du 23/11 |
+
+✅ **Conséquence appliquée dans le code : le seuil de froid est passé de 4 °C à 0 °C.**
+À 4 °C l'écran aurait mis des dizaines de journées en orange pour un effet non démontré.
+À 0 °C il ne retient que le gel franc toute la journée, seul cas où un effet reste
+plausible. **Ne pas remonter ce seuil sans une nouvelle mesure.**
+
+### Les autres points d'appui sur le froid
 
 - tempête Austen du 23/10/2026 (alerte orange vent) : **−604 €** sur la journée ;
 - froid record du 22-28/11/2026 (le plus froid depuis 1998) : −31 % sur la semaine,
