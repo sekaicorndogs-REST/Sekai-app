@@ -2916,13 +2916,39 @@ trappe**, pas un CA annoncé.
 | # | Facteur | Effet | Solidité |
 |---|---|---|---|
 | 1 | Jour de semaine (365 j) | base | ✅ ~51 obs./jour |
-| 2 | Tendance des **4 derniers** mêmes jours | ratio **borné à ±30 %** | ⚠️ 4 obs. |
+| 2 | **MÉDIANE** des **4 derniers** mêmes jours | ratio **borné à ±30 %** | ⚠️ 4 obs. |
 | 3 | **Saison du mois** (`saisonnalite` / moyenne annuelle) | déc. ×1,13, janv. ×0,9 | ✅ |
 | 4 | Cycle de paie | 01-05 +6,5 % · 06-10 +3,3 % · **11-15 −8,8 %** · 16-20 −2 % · **21-25 −7,2 %** · **26-fin +7,4 %** | ⚠️ 8/12 mois |
 | 5 | Pluie ≥ 5 mm **ou** ≥ 30 °C | ×0,85 | ✅ 3σ |
 | 6 | **Effet de traîne** *(la veille et l'avant-veille)* | ±20 % maximum | ✅ corr. 0,51 sur 420 j |
 | 7 | Témoin de l'an passé | **25 % maximum** | ⚠️ faux 57 % du temps |
 | 8 | Événement de `jours_speciaux` | **−478 €** | ✅ 5/5 dans le même sens |
+
+### 🔴 LA TENDANCE RÉCENTE EST UNE MÉDIANE, PAS UNE MOYENNE — corrigé le 30/11/2026
+
+**Trouvé par le gérant**, qui a regardé la prévision du jeudi 03/12 (805 €) et dit
+simplement : *« jeudi t'as prévu pas un peu trop élevé ? »*. Il avait raison.
+
+Les quatre derniers jeudis : **1 267 € · 662 € · 552 € · 485 €**. Le 05/11 à 1 267 €,
+dans la meilleure semaine du mois, **tenait à lui seul la moyenne à 741 €** et masquait
+une division par deux en trois semaines. La médiane donne **607 €**, et le jeudi 03/12
+passe de **805 € à 685 €**.
+
+**Trois sources indépendantes confirmaient le gérant** : les 3 derniers jeudis (566 €),
+le témoin du jeudi 04/12/2025 (574 €), et les jeudis de décembre 2025 (574 · 806 · 884 —
+le premier jeudi du mois est le plus faible).
+
+⚠️ **Le gain global est FAIBLE** : testée en aveugle sur 182 jours, la médiane donne
+**±221 €** contre **±225 €** pour la moyenne. **Ce n'est pas pour ça qu'elle est là.**
+Elle est là parce qu'elle supprime le cas qui fait vraiment mal — une seule journée
+exceptionnelle qui tient la tendance d'un jour de semaine pendant un mois. Et elle coupe
+**dans les deux sens** : le vendredi 04/12 MONTE de 952 à 1 075 €, la médiane ignorant
+le vendredi 20/11 effondré à 388 €.
+
+**Et le seuil des libellés est passé de 0,93/1,07 à 0,95/1,05.** À 0,938, l'écran
+n'affichait PAS « jeudis récents en baisse » alors que les jeudis avaient été divisés par
+deux. Un facteur qui pèse 5 % mérite d'être nommé, et c'est le seuil déjà utilisé par les
+briques saison et paie.
 
 ### L'EFFET DE TRAÎNE — retiré puis remis le 29/11/2026
 
