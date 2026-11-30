@@ -64,13 +64,19 @@ Il contient le contexte métier durable. **À mettre à jour dès qu'une donnée
   « deuxième point de vente » : il a déjà été essayé et il a échoué. Les entrées « Event 1 » et
   « Event 2 » de `RESTAURANTS` sont des **kits de stock pour charger la camionnette**,
   pas des boutiques : leurs quantités vides sont normales, ce ne sont pas des alertes.
-- CA moyen **1 040 €/jour** — **893 € bornes** + le hors-bornes,
+- CA moyen **1 046 €/jour** — **902 € bornes** + le hors-bornes,
   moyenne des douze mois de `saisonnalite`.
-  Soit **~31 200 €/mois** et **~379 700 €/an**.
-  ⚠️ Recalculé le 30/09/2026 après le passage de septembre en 2026 (les valeurs
-  précédentes, 1 032 € et 882 €, portaient encore septembre 2025).
-  ⚠️ **Le hors-bornes n'est plus uniforme** : septembre porte **124 € mesurés**, les onze
-  autres mois portent toujours **150 € estimés**.
+  Soit **~31 816 €/mois** et **~381 795 €/an**.
+  ⚠️ **Recalculé le 30/11/2026** après le passage de NOVEMBRE en 2026. Les valeurs
+  précédentes — 1 040 € et 893 € — portaient encore novembre 2025.
+  ✅ **11 des 12 mois sont désormais mesurés en 2026.** Seul **décembre** porte encore
+  2025 ; il passera au bilan du 31/12.
+  ⚠️ **Le hors-bornes n'est plus uniforme** : trois mois sont **mesurés** sur le relevé
+  quotidien — **septembre 124 €, octobre 130 €, novembre 120 €** — les neuf autres
+  portent toujours **150 € estimés**. Moyenne annuelle pondérée : **144 €**.
+  🔴 **Les trois mesures convergent autour de 120-130 €, donc les 150 € du paramètre
+  sont TROP HAUTS.** `parametres.ca_hors_bornes` reste à 150 : ne pas le baisser sans
+  décision du gérant, mais le savoir avant de s'en servir pour une projection.
   ⚠️ Août est désormais celui de **2026** (complet, chargé le 31/08), pas 2025.
   ✅ **L'année est complète depuis le 11/08/2026** : septembre 2025 a été chargé
   (1 978 commandes, 25 073 €, 836 €/jour). Il n'y a plus aucun mois estimé dans
@@ -1749,9 +1755,16 @@ redemande). Même méthode : une ligne par date dans `ca_jour_declare`, contrôl
 continuité des références de borne, témoin = le même jour de semaine de la même semaine
 du mois en 2025.
 
-⚠️ **`saisonnalite` porte encore octobre 2025** : 959 €/jour aux bornes, hors-bornes **150 €
-estimés**, `annee_mesure` 2025. À remplacer fin octobre par la mesure 2026, comme on l'a
-fait pour septembre.
+🔴 **CORRECTION DU 30/11/2026 — cette ligne était FAUSSE et a été répétée plusieurs fois.**
+Elle disait : *« `saisonnalite` porte encore octobre 2025 : 959 €/jour, hors-bornes 150 €
+estimés, à remplacer fin octobre »*. **Octobre a bien été mis à jour en 2026**, et depuis
+un moment : `ca_jour_bornes` **1 074 €**, `hors_bornes` **130 € mesurés**, `ca_total_jour`
+**1 204 €**, `annee_mesure` **2026**. Recalcul de contrôle le 30/11 : 1 074 € et 130 € à
+l'unité près. **Leçon déjà apprise le 29/11 avec le `CYCLE` des horaires : vérifier EN BASE
+avant d'annoncer qu'une mise à jour reste à faire.**
+
+⚠️ Octobre 2026 porte trois journées perturbées, notées dans sa `note` : émeutes le 17,
+tempête Austen le 23, grève le 24.
 
 | Jour | Annoncé | Bornes | **Hors-bornes réel** |
 |---|---|---|---|
@@ -2384,6 +2397,70 @@ C'est la seule partie qui survit : le samedi ouvre vers **12h10-12h20** au lieu 
 onze observations, aucune baisse du reste de la journée. Toujours l'action la mieux
 établie du dossier, et toujours **~550 à 650 €/mois de marge** sur les deux jours du
 week-end — **pas davantage** : il n'y a pas d'extension en semaine.
+
+## 🟡 BILAN DE NOVEMBRE 2026 — MOIS COMPLET, LE MOIS EST PLAT (30/11/2026)
+
+**C'est le chiffre attendu depuis le signal baissier du 16/11.**
+
+| Novembre, aux bornes | 2026 | Témoin **aligné** | Écart |
+|---|---|---|---|
+| CA | **25 221 €** | 24 698 € | **+523 € (+2,1 %)** |
+| **Par jour** | **841 €** | 823 € | +18 € |
+| Commandes | **2 047** | 1 987 | +3,0 % |
+| **Ticket** | **12,32 €** | 12,43 € | **−0,11 €** |
+
+⚠️ Témoin **décalé d'un jour** (02/11 → 01/12/2025) pour aligner les jours de semaine —
+la règle du 21/11. **À dates égales le mois sort à −0,8 %**, parce que cette fenêtre-là
+donne **trois samedis à 2025 contre deux en 2026**. La vérité est entre les deux, et
+**dans les deux cas c'est plat.** Après septembre à +15,7 % et un octobre très fort, la
+progression s'arrête.
+
+**Tout compris, déclaré par le gérant : 28 816 €, soit 961 €/jour.**
+
+### 🔴 Le résultat qui compte : UNE SEULE SEMAINE porte le mois
+
+| Semaine | 2026 | 2025 | Écart |
+|---|---|---|---|
+| **01-07** | **1 146 €** | 919 € | **+24,7 %** |
+| 08-14 | 877 € | 954 € | **−8,0 %** |
+| 15-21 | 680 € | 712 € | **−4,5 %** |
+| 22-28 | 724 € | 766 € | **−5,5 %** |
+| 29-30 | 616 € | 622 € | −1,0 % |
+
+**Les quatre dernières semaines sont TOUTES négatives. Sans la première, le mois est à
+−5 %.** C'est l'inverse exact de septembre, où tout le gain venait du remplissage des
+semaines faibles — « Sekai n'a plus de mauvaises semaines » ne vaut donc **pas** pour
+novembre.
+
+⚠️ Une partie est expliquée et non structurelle : le 22-28 porte le **froid record depuis
+1998** et la **manif nationale du 23/11** (307 €, ouverture à 14h04). **Mais ça ne couvre
+ni le 08-14 ni le 15-21.**
+
+### Le ticket : l'alerte du 19/11 est confirmée, mais l'effet est petit
+
+Le seuil posé le 19/11 était : *« si le ticket du mois sort sous 12,36 €, alors il y a
+quelque chose »*. **Il sort à 12,32 €.** L'affaissement est donc réel — mais il ne vaut
+que **−0,11 € contre le témoin, soit ~225 € sur le mois**. À reprendre fin décembre.
+
+**Décomposition :** +60 commandes (**+746 €**) − le ticket (**−225 €**) = **+521 €**.
+Encore du volume, toujours pas de panier — la structure de toute l'année 2026.
+
+### Résultat économique, et il recule nettement
+
+| | |
+|---|---|
+| CA tout compris | 28 816 € |
+| Charges | −23 871 € |
+| **Avant dettes** | **~4 945 €** |
+| Dettes | −1 814 € |
+| **Après dettes** | **~3 131 €** |
+
+⚠️ **841 €/jour aux bornes est SOUS le seuil de 856 €** : c'est le hors-bornes qui rend le
+mois rentable. Et le résultat tombe de **~5 857 € en septembre à ~3 131 €**.
+
+✅ `saisonnalite.mois = 11` est passé en 2026 (migration `saisonnalite_novembre_2026_mois_complet`) :
+847 → **841** aux bornes, 150 → **120** de hors-bornes, 997 → **961** au total.
+Semaine **774 €/jour** (21 j), week-end **997 €/jour** (9 j).
 
 ## ⚠️ Décisions déjà prises — À LIRE AVANT TOUTE ANALYSE
 
