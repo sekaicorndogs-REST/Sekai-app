@@ -586,7 +586,12 @@ async function fetchMeteo() {
   // couramment 1 à 2 °C de plus qu'à Uccle. Comparer nos seuils aux chiffres
   // annoncés par l'IRM sans tenir compte de cet écart serait trompeur.
   const url = "https://api.open-meteo.com/v1/forecast?latitude=50.8528&longitude=4.3548"
-    + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
+    // `sunshine_duration` ajouté le 30/11/2026 : c'est la LUMIÈRE, et non l'absence
+    // de pluie, qui fait la bonne journée d'hiver (sec et gris = 97 %, sec et
+    // lumineux = 105-109 %). ⚠️ `weather_code` ne peut PAS servir de substitut :
+    // sur tout un hiver belge, seuls 2 à 3 jours sortent en code « clair », le code
+    // journalier étant dominé par la couverture nuageuse. Voir coefBeauTemps().
+    + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,sunshine_duration,weather_code"
     // 14 jours et non 7 : il faut couvrir la SEMAINE PROCHAINE en entier. Avec 7
     // jours, un dimanche prochain consulté un dimanche tombait hors fenêtre et
     // restait vide. Open-Meteo accepte jusqu'à 16.
@@ -605,6 +610,8 @@ async function fetchMeteo() {
       tmax: d.temperature_2m_max?.[i],
       tmin: d.temperature_2m_min?.[i],
       pluie: d.precipitation_sum?.[i],
+      // Open-Meteo renvoie des SECONDES : on stocke des heures partout.
+      soleil: typeof d.sunshine_duration?.[i] === "number" ? d.sunshine_duration[i] / 3600 : undefined,
       code: codes[i],
     };
   });
@@ -633,6 +640,7 @@ async function enregistrerMeteo(jours: Record<string, any>) {
       tmax: m.tmax ?? null,
       tmin: m.tmin ?? null,
       pluie_mm: m.pluie ?? null,
+      soleil_h: typeof m.soleil === "number" ? Math.round(m.soleil * 10) / 10 : null,
       code_wmo: typeof m.code === "number" ? m.code : null,
     }));
   if (!lignes.length) return;
@@ -3085,6 +3093,51 @@ export default function App() {
     // et l'erreur type n'est que de 5 points (3 σ). En dessous de 5 mm, rien.
     const meteoDure = !!m && (pluie >= 5 || chaud);
 
+    // ═══ BEAU TEMPS D'HIVER — ajouté le 30/11/2026 ═══
+    //
+    // 🔴 TROUVÉ PAR LE GÉRANT : « il a fait beau aujourd'hui, sans pluie, et ça
+    // c'est toujours favorable ». Il avait raison, et le modèle n'avait AUCUNE
+    // brique de beau temps : il ne savait que pénaliser, jamais récompenser.
+    //
+    // ⚠️ Ce que j'avais mesuré le matin même — « une journée sèche vaut 102 %,
+    // donc presque rien » — était une ERREUR DE MAILLE : sur l'année entière,
+    // l'été écrase la moyenne, le soleil y étant la norme. Restreint aux mois
+    // d'OCTOBRE à FÉVRIER (195 jours), le signal apparaît :
+    //
+    //   sec ET lumineux (soleil ≥ 2 h)   109 j → 106 %  ±2   ← 3 σ
+    //   sec mais GRIS   (soleil < 2 h)    26 j →  97 %  ±5
+    //   pluie ≥ 2 mm                      42 j →  98 %  ±4
+    //   pluie + gris                      18 j →  73 %  ±5
+    //
+    // 🔴 CE N'EST PAS L'ABSENCE DE PLUIE, C'EST LA LUMIÈRE. Une journée sèche
+    // mais grise ne vaut rien (97 %), une journée pluvieuse mais lumineuse non
+    // plus (98 %). Ne pas transformer cette brique en « pas de pluie = bonus ».
+    //
+    // ✅ VALIDÉE HORS ÉCHANTILLON, contrairement à la brique chaleur jetée le
+    // même jour : ajustée sur oct 25-fév 26 (76 j → 105 %), elle tient sur
+    // oct-nov 26 (33 j → 109 %).
+    //
+    // 🔴 MAIS LE COEFFICIENT RETENU EST 1,02, PAS 1,05 — et c'est délibéré.
+    // Backtest en aveugle sur les 35 journées « sèches et lumineuses » de la
+    // fenêtre de test : elles réalisent **101 %** de ce que le modèle prévoit
+    // DÉJÀ sans aucune brique météo. L'effet BRUT vaut 5 à 9 %, mais la médiane
+    // des 4 derniers mêmes jours et l'effet de traîne en captent presque tout —
+    // quand il fait beau plusieurs jours de suite, la veille le dit déjà. Ce qui
+    // reste EN PLUS du modèle ne vaut que ~1 %. Mettre 1,05 ferait sur-prédire
+    // ces journées de 4 points.
+    // C'est la même leçon que le piège de la renormalisation météo du 30/11 :
+    // **un effet réel mesuré en brut n'est pas ce qu'il AJOUTE à un modèle déjà
+    // bon.** Toujours backtester une brique avant de choisir son coefficient.
+    // Gain réel mesuré : 181 € → 179 € d'erreur sur ces journées, 0 sur le mois.
+    // La vraie valeur de la brique est donc le LIBELLÉ affiché, pas le chiffre :
+    // il évite d'oublier un facteur favorable en lisant l'écran.
+    //
+    // ⚠️ L'asymétrie reste écrasante et c'est elle qui compte pour l'effectif :
+    // +50 € quand il fait beau, −230 € quand il pleut sous un ciel gris.
+    const moisHiver = [10, 11, 12, 1, 2].includes(Number(dateStr.slice(5, 7)));
+    const soleil = m && typeof m.soleil === "number" ? m.soleil : null;
+    const beauTemps = moisHiver && soleil !== null && soleil >= 2 && pluie < 2;
+
     // ───────────────────────────────────────────────────────────────────────
     // ESTIMATION : les facteurs actifs du jour, combinés (demande du gérant,
     // 29/11/2026). Elle sert UNIQUEMENT à signaler les journées sous 750 € —
@@ -3145,6 +3198,12 @@ export default function App() {
     if (estim !== null && meteoDure) {
       estim *= 0.85;
       facteurs.push({ nom: chaud ? `chaleur ${Math.round(tmax!)}°` : `pluie ${pluie.toFixed(0)} mm`, sens: "-" });
+    } else if (estim !== null && beauTemps) {
+      // Le seul BONUS météo du modèle. Exclusif du malus : une journée ne peut
+      // pas être à la fois « pluie ≥ 5 mm » et « sec et lumineux ».
+      // 1,02 et non 1,05 : voir la mesure du backtest plus haut.
+      estim *= 1.02;
+      facteurs.push({ nom: `sec et lumineux (${soleil!.toFixed(0)} h de soleil)`, sens: "+" });
     }
 
     // 6. Effet de traîne : ce que la veille et l'avant-veille disent du jour.
