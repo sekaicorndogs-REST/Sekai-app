@@ -2866,6 +2866,72 @@ export default function App() {
   }
 
   /**
+   * ═══ LE RAMADAN — la plus grosse brique du modèle. Mesuré le 30/11/2026. ═══
+   *
+   * Ramadan 2026 = 17/02 → 19/03. Effet mesuré sur les 486 jours de `ventes`,
+   * chaque journée rapportée à la moyenne annuelle de SON jour de semaine,
+   * ouvertures tardives et `jours_speciaux` écartés. Il s'AGGRAVE en avançant :
+   *
+   *   Ramadan j1-10  →  69 % d'une journée normale  (8 j, ±13)
+   *   Ramadan j11-20 →  60 %                        (8 j, ±6)
+   *   Ramadan j21-fin→  45 %  ~ −500 €/jour         (8 j, ±4)
+   *   Aïd et après   →  94 %  (pas de rebond de compensation)
+   *
+   * 🔴 POURQUOI CETTE BRIQUE EXISTE ALORS QUE LA SAISON NE SUFFIT PAS :
+   * le Ramadan avance d'~11 jours par an, donc un coefficient MENSUEL ne peut
+   * structurellement pas le capter, et le témoin à −364 jours met en face un
+   * jour de Ramadan et un jour normal. C'est le seul facteur du dossier dans ce
+   * cas. 2027 = 08/02 → 09/03, 2028 = 27/01 → 25/02.
+   * ⚠️ Ce sont des projections astronomiques : en Belgique le Conseil Musulman
+   * confirme après observation du croissant, ça peut bouger d'un jour.
+   *
+   * 🔴 ET POURQUOI ON NE CODE **PAS** LES CONGÉS SCOLAIRES, testé le 30/11 :
+   * le congé de Toussaint 2026 (12 jours) a réalisé **99 %** de la prévision
+   * sans aucune brique — il est déjà entièrement dans le coefficient d'octobre.
+   * Règle générale : **on ne code que ce qui BOUGE d'une année sur l'autre.**
+   *
+   * 🔴 LE DOUBLE COMPTAGE, qui est le vrai piège ici : `saisonnalite` porte
+   * février et mars en `annee_mesure` 2026, donc MESURÉS PENDANT LE RAMADAN.
+   * Les deux mois sont encodés à 0,896 et 0,755 alors que leur niveau réel hors
+   * Ramadan vaut **1,03 et 1,00** — « mars est le creux de l'année » est un
+   * artefact du Ramadan, le vrai mois creux est janvier (0,81).
+   * La brique renvoie donc **cible ÷ coefficient encodé**, ce qui (a) empêche
+   * de compter le Ramadan deux fois, et (b) se neutralise TOUTE SEULE si
+   * `saisonnalite` reçoit un jour une mesure de février/mars hors Ramadan.
+   * ⚠️ Ne jamais remplacer ce rapport par un coefficient fixe.
+   *
+   * ⚠️ RÉSERVES, à garder : un SEUL Ramadan observé, et le niveau « propre » de
+   * mars ne repose que sur 11 jours (20-31/03), qui sont juste après l'Aïd et
+   * peuvent porter un rebond. Le premier vrai test est **février 2027**.
+   * Cette brique n'a PAS pu être backtestée : `ventes` démarre au 01/08/2025,
+   * donc la base glissante de 364 jours n'existe pas avant le 30/07/2026 et le
+   * Ramadan 2026 est hors de toute fenêtre testable.
+   */
+  const RAMADAN: Array<[string, string]> = [
+    ["2026-02-17", "2026-03-19"], // observé
+    ["2027-02-08", "2027-03-09"], // projeté — à confirmer
+    ["2028-01-27", "2028-02-25"], // projeté — à confirmer
+  ];
+  // Niveau réel du mois HORS Ramadan, en part d'une journée normale (mesuré).
+  // Janvier n'y figure pas : encodé à 0,815 contre 0,81 mesuré, il est déjà juste.
+  const NIVEAU_HORS_RAMADAN: Record<number, number> = { 2: 1.03, 3: 1.0 };
+
+  function coefRamadan(dateStr: string, cSaison: number): { coef: number; nom: string } {
+    if (!(cSaison > 0)) return { coef: 1, nom: "" };
+    const per = RAMADAN.find(([a, b]) => dateStr >= a && dateStr <= b);
+    if (per) {
+      const j = Math.round((Date.parse(dateStr + "T12:00:00") - Date.parse(per[0] + "T12:00:00")) / 86400000) + 1;
+      const cible = j <= 10 ? 0.69 : j <= 20 ? 0.6 : 0.45;
+      return { coef: cible / cSaison, nom: `Ramadan (jour ${j})` };
+    }
+    // Hors Ramadan : on remet février et mars à leur niveau réel. Pas de
+    // libellé — c'est une correction du coefficient de saison, pas un facteur
+    // du jour ; previsionJour() nomme la saison depuis le PRODUIT des deux.
+    const propre = NIVEAU_HORS_RAMADAN[Number(dateStr.slice(5, 7))];
+    return propre ? { coef: propre / cSaison, nom: "" } : { coef: 1, nom: "" };
+  }
+
+  /**
    * Les cinq briques multiplicatives du modèle, sans la météo, sans le témoin et
    * sans le témoin. Elle était partagée avec l'effet de traîne, retiré depuis ;
    * elle reste isolée ici parce que c'est le cœur multiplicatif du modèle et que
@@ -2897,9 +2963,13 @@ export default function App() {
     const cPaie = jm2 <= 5 ? 1.065 : jm2 <= 10 ? 1.033 : jm2 <= 15 ? 0.912
       : jm2 <= 20 ? 0.980 : jm2 <= 25 ? 0.928 : 1.074;
 
+    // Ramadan : s'applique APRÈS la saison et se calcule à partir d'elle, pour
+    // ne pas compter deux fois ce que février/mars portent déjà. Voir coefRamadan().
+    const ram = coefRamadan(dateStr, cSaison);
+
     const n = coefNoel(dateStr);
-    if (valeur !== null) valeur = valeur * cTend * cSaison * cPaie * n.coef;
-    return { valeur, cTend, cSaison, cPaie, cNoel: n.coef, noelNom: n.nom };
+    if (valeur !== null) valeur = valeur * cTend * cSaison * cPaie * ram.coef * n.coef;
+    return { valeur, cTend, cSaison, cPaie, cRam: ram.coef, ramNom: ram.nom, cNoel: n.coef, noelNom: n.nom };
   }
 
   /**
@@ -3045,8 +3115,21 @@ export default function App() {
     //    0,95 / 1,05 est le seuil déjà utilisé par les briques saison et paie.
     if (b.cTend <= 0.95) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en baisse`, sens: "-" });
     else if (b.cTend >= 1.05) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en hausse`, sens: "+" });
-    if (b.cSaison <= 0.95) facteurs.push({ nom: "mois creux", sens: "-" });
-    else if (b.cSaison >= 1.05) facteurs.push({ nom: "mois chargé", sens: "+" });
+    // 🔴 La saison se nomme depuis le PRODUIT saison × Ramadan, jamais depuis
+    //    cSaison seul : en mars, cSaison vaut 0,755 et l'écran afficherait
+    //    « mois creux » alors que mars hors Ramadan est un mois NORMAL — le 0,755
+    //    n'est que l'empreinte du Ramadan 2026. Voir coefRamadan().
+    //    Pendant le Ramadan, cRam est très bas et porte son propre libellé, donc
+    //    on ne le fait pas aussi parler par la saison.
+    if (b.ramNom) {
+      // Pendant le Ramadan, lui seul est nommé : le « mois creux » qu'afficherait
+      // cSaison (0,896 en février) est la même cause comptée deux fois à l'écran.
+      facteurs.push({ nom: b.ramNom, sens: "-" });
+    } else {
+      const cSaisonEff = b.cSaison * b.cRam;
+      if (cSaisonEff <= 0.95) facteurs.push({ nom: "mois creux", sens: "-" });
+      else if (cSaisonEff >= 1.05) facteurs.push({ nom: "mois chargé", sens: "+" });
+    }
     if (b.cNoel <= 0.95) facteurs.push({ nom: b.noelNom, sens: "-" });
     else if (b.cNoel >= 1.05) facteurs.push({ nom: b.noelNom, sens: "+" });
 

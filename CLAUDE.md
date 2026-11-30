@@ -2607,6 +2607,65 @@ C'est l'erreur évidente à éviter ici.
 Il n'était écrit **nulle part**, alors que la clientèle porte une forte communauté
 maghrébine. **Ramadan 2026 : 17/02 → 19/03.**
 
+### 🟢 CODÉ DANS L'APP LE 30/11/2026 — `coefRamadan()`, et deux corrections majeures
+
+🔴 **CE QUI ÉTAIT FAUX — « mars est le creux de l'année (832 €/j) ». C'est un ARTEFACT
+DU RAMADAN.** `saisonnalite` porte février et mars en `annee_mesure` **2026**, donc mesurés
+**pendant le Ramadan**. En séparant les jours (chaque journée rapportée à la moyenne annuelle
+de son jour de semaine, ouvertures tardives et `jours_speciaux` écartés) :
+
+| Mois | Hors Ramadan | Pendant |
+|---|---|---|
+| Janvier | **81 %** ← *le vrai mois creux* | — |
+| **Février** | **103 %** *(16 j)* | 67 % *(9 j)* |
+| **Mars** | **100 %** *(11 j)* | 53 % *(15 j)* |
+| Avril | 109 % | — |
+
+**Février et mars ne sont PAS des mois creux.** Les coefficients encodés (0,896 et **0,755**)
+ne mesurent que l'empreinte du Ramadan. Le vrai creux de l'année est **janvier**.
+
+**L'effet s'AGGRAVE en avançant** — et comme les deux mois sont identiques hors Ramadan,
+ce n'est pas le mois, c'est bien la progression du jeûne :
+
+| | CA vs journée normale |
+|---|---|
+| Ramadan j1-10 | **69 %** *(8 j, ±13)* |
+| Ramadan j11-20 | **60 %** *(8 j, ±6)* |
+| **Ramadan j21-fin** | 🔴 **45 %** *(8 j, ±4)* — ~**−500 €/jour** |
+| Aïd et après | **94 %** — *aucun rebond de compensation* |
+
+**Dates codées** : 2026 `17/02→19/03` (observé) · **2027 `08/02→09/03`** · 2028 `27/01→25/02`.
+⚠️ Projections astronomiques : en Belgique le **Conseil Musulman confirme après observation
+du croissant**, ça peut bouger d'un jour.
+
+🔴 **LE PIÈGE DU DOUBLE COMPTAGE, et comment il est évité.** La brique renvoie
+**cible ÷ coefficient de saison encodé**, jamais un coefficient fixe. Deux conséquences,
+toutes deux voulues : elle **ne peut pas** compter le Ramadan deux fois, et elle **se
+neutralise toute seule** si `saisonnalite` reçoit un jour une mesure de février/mars hors
+Ramadan. **Ne jamais remplacer ce rapport par une constante.**
+À l'écran, le libellé de la saison se calcule depuis le **produit** saison × Ramadan — sinon
+mars afficherait « mois creux » alors que mars est un mois normal.
+
+🔴 **LES CONGÉS SCOLAIRES NE SONT PAS CODÉS — testé, et c'est un refus motivé.**
+Le congé de **Toussaint 2026** (12 jours) a réalisé **99 %** de la prévision **sans aucune
+brique** : il est déjà entièrement contenu dans le coefficient d'octobre. Les vacances d'été
+font 104 %, les jours d'école 98 %.
+**Règle générale qui en sort : on ne code que ce qui BOUGE d'une année sur l'autre.** Un congé
+qui tombe toujours dans le même mois est absorbé par la saison ; le Ramadan avance de ~11 jours
+par an, donc ni la saison ni le témoin à −364 jours ne peuvent le capter. **Ne pas reproposer
+une brique congés scolaires**, et ne surtout pas coder de drapeau « congé » unique.
+
+⚠️ **RÉSERVES À GARDER.** Un **seul** Ramadan observé. Le niveau « propre » de mars ne repose
+que sur **11 jours** (20-31/03), juste après l'Aïd, qui peuvent porter un rebond — c'est le
+chiffre le plus fragile de la brique. Et elle **n'a pas pu être backtestée** : `ventes` démarre
+au 01/08/2025, donc la base glissante de 364 jours n'existe pas avant le 30/07/2026 et le
+Ramadan 2026 tombe hors de toute fenêtre testable. **Le premier vrai test est février 2027.**
+
+🟡 **Piste d'exploitation toujours ouverte** : avec −55 % sur la dernière décade, décaler les
+horaires pendant le mois (la boutique ferme à 20h, le coucher du soleil est vers 18h30-19h en
+mars, donc le pic post-iftar tombe en partie hors ouverture) vaut plus cher que tout le reste
+du modèle. À étudier avant février 2027.
+
 | Période 2026 | Jours | CA bornes/jour |
 |---|---|---|
 | Avant *(15/01 – 16/02)* | 33 | 850 € |
