@@ -2804,13 +2804,26 @@ export default function App() {
       // `dates` est trié par ordre croissant, donc les 4 dernières valeurs du
       // seau sont bien les 4 plus récentes : c'est la brique « tendance récente »,
       // celle qui a fait gagner le backtest (±189 € contre ±207 € sans elle).
-      const derniers = vals.slice(-4);
+      //
+      // 🔴 MÉDIANE ET NON MOYENNE — corrigé le 30/11/2026, le gérant ayant vu que
+      // la prévision du jeudi 03/12 (805 €) était trop haute. En cause : les quatre
+      // derniers jeudis valaient 1 267, 662, 552 et 485 €. Le 05/11 à 1 267 € — la
+      // meilleure semaine du mois — tenait à lui seul la moyenne à 741 € et masquait
+      // une division par deux en trois semaines. La médiane donne 607 €.
+      // Testée en aveugle sur 182 jours : ±221 € contre ±225 € pour la moyenne.
+      // Le gain global est faible, mais elle supprime le cas qui fait vraiment mal —
+      // une seule journée exceptionnelle qui tient la tendance d'un jour de semaine.
+      const derniers = [...vals.slice(-4)].sort((a, b) => a - b);
+      const m = derniers.length;
+      const mediane = m === 0 ? 0
+        : m % 2 ? derniers[(m - 1) / 2]
+        : (derniers[m / 2 - 1] + derniers[m / 2]) / 2;
       out[Number(dow)] = {
         n,
         moyenne,
         sigma: Math.sqrt(variance),
         pctBas: (100 * vals.filter(v => v < 700).length) / n,
-        moy4: derniers.reduce((a, b) => a + b, 0) / derniers.length,
+        moy4: mediane,
       };
     });
     return out;
@@ -3025,8 +3038,13 @@ export default function App() {
     const b = baseAttendue(dateStr);
     let estim: number | null = b.valeur;
 
-    if (b.cTend <= 0.93) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en baisse`, sens: "-" });
-    else if (b.cTend >= 1.07) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en hausse`, sens: "+" });
+    // 🔴 SEUILS ABAISSÉS À 0,95 / 1,05 le 30/11/2026. Ils étaient à 0,93 / 1,07, et
+    //    le jeudi 03/12 sortait à un ratio de 0,938 : l'écran n'affichait donc PAS
+    //    « jeudis récents en baisse » alors que les jeudis avaient été divisés par
+    //    deux en trois semaines. Un facteur qui pèse 5 % mérite d'être nommé, et
+    //    0,95 / 1,05 est le seuil déjà utilisé par les briques saison et paie.
+    if (b.cTend <= 0.95) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en baisse`, sens: "-" });
+    else if (b.cTend >= 1.05) facteurs.push({ nom: `${jourNomCourt(dow)}s récents en hausse`, sens: "+" });
     if (b.cSaison <= 0.95) facteurs.push({ nom: "mois creux", sens: "-" });
     else if (b.cSaison >= 1.05) facteurs.push({ nom: "mois chargé", sens: "+" });
     if (b.cNoel <= 0.95) facteurs.push({ nom: b.noelNom, sens: "-" });
