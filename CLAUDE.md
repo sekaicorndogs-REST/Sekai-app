@@ -262,6 +262,22 @@ différents**. Au-delà du quota les cotisations passent au taux plein.
   du 24/11/2026 sont donc une **perte sèche et définitive** : Grenke n'assure que le
   matériel en leasing, pas le contenu de la caisse. **Ne pas rouvrir le sujet en espérant
   un remboursement.**
+
+  ✅ **MAIS LE MATÉRIEL, LUI, EST COUVERT À 100 % — acquis le 30/11/2026.** Grenke
+  (Estel Birchler, contrat **254-13844**) : *« Nous avons bien reçu le devis, que nous
+  acceptons. **Grenke couvrira donc la totalité du remplacement.** »* Le monnayeur
+  **CASHMATIC SELFPAY 460**, emporté puis retrouvé forcé par la police, est remplacé
+  **sans rien à charge** — seule la **franchise de 150 € HTVA (181,50 € TTC)** est due.
+  Dossier bouclé en 4 jours : devis de Moneytic à 10h53 le 30/11, accepté **31 minutes
+  plus tard**.
+  ⚠️ **La franchise part en DOMICILIATION** (envoyée via Peppol) : ce n'est pas une
+  facture payable quand on veut, le compte doit pouvoir l'absorber.
+  ⚠️ **Reste à fournir : la photo de la PORTE FORCÉE** (à nous, redemandée le 30/11) et
+  la **facture du remplacement** (à **Moneytic**, pas à nous).
+  🔴 **La réserve de Grenke du 26/11 — « notre assurance peut ne pas couvrir la totalité
+  des frais » — NE S'EST PAS RÉALISÉE.** Ne pas la réutiliser comme un fait.
+  **Bilan réel du cambriolage : monnayeur couvert à 100 %, −181,50 € de franchise,
+  −1 800 € d'espèces.** La porte forcée n'est pas dans le périmètre Grenke.
   ⚠️ Et c'est plus large : **`finances_charges` ne porte AUCUNE ligne d'assurance**,
   d'aucune sorte — ni incendie, ni RC exploitation, ni perte d'exploitation.
   **Réserve : l'absence de ligne ne prouve pas l'absence de contrat.** Une assurance
