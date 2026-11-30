@@ -2410,10 +2410,24 @@ week-end — **pas davantage** : il n'y a pas d'extension en semaine.
 | **Ticket** | **12,32 €** | 12,43 € | **−0,11 €** |
 
 ⚠️ Témoin **décalé d'un jour** (02/11 → 01/12/2025) pour aligner les jours de semaine —
-la règle du 21/11. **À dates égales le mois sort à −0,8 %**, parce que cette fenêtre-là
-donne **trois samedis à 2025 contre deux en 2026**. La vérité est entre les deux, et
-**dans les deux cas c'est plat.** Après septembre à +15,7 % et un octobre très fort, la
-progression s'arrête.
+la règle du 21/11. **À dates égales le mois sort à −195 €, soit −0,77 %.**
+
+🔴 **CORRECTION DU 30/11, le même jour : j'avais écrit « trois samedis à 2025 contre deux
+en 2026 ». C'est FAUX** — ce chiffre venait de la fenêtre de 19 jours du 21/11 et je l'ai
+recopié sans le recalculer. La composition réelle du mois complet :
+
+| 01-30 novembre | Lun | Mar | Mer | Jeu | Ven | **Sam** | Dim |
+|---|---|---|---|---|---|---|---|
+| **2025** | 4 | 4 | 4 | 4 | 4 | **5** | 5 |
+| **2026** | **5** | 4 | 4 | 4 | 4 | **4** | 5 |
+
+**2025 a un samedi de plus et un lundi de moins.** À 1 414 € le samedi contre 881 € le
+lundi, **le calendrier offre ~533 € à 2025** — ce qui explique l'essentiel des 195 € de
+retard à dates égales. Le témoin aligné (02/11-01/12/2025) porte **exactement** la même
+composition que novembre 2026, c'est donc lui qui fait foi.
+
+**Les deux lectures disent la même chose : le mois est PLAT**, quelque part entre −0,8 %
+et +2,1 %. Après septembre à +15,7 % et un octobre très fort, la progression s'arrête.
 
 **Tout compris, déclaré par le gérant : 28 816 €, soit 961 €/jour.**
 
