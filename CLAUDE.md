@@ -2675,7 +2675,59 @@ la médiane de ce jour de semaine).
 | **5 à 10 mm** | **20** | **85 %** ±5 |
 | 10 mm et + | 7 | 86 % ±14 |
 
-### Les trois verdicts
+### 🔴 CORRECTION DU 30/11/2026 — la série complète est arrivée, deux verdicts changent
+
+`archive-api.open-meteo.com` **répond maintenant** (le 429 du 29/11 était un quota journalier, il
+se réinitialise). **486 jours du 01/08/2025 au 29/11/2026, zéro trou, sur les coordonnées de la
+RUE NEUVE** — plus Uccle — avec en plus le **vent** et les **heures d'ensoleillement** que
+Meteostat ne donnait pas. Chargé dans une table **séparée `meteo_histo`**, pour ne pas écrire dans
+`meteo_jour` que l'app alimente elle-même.
+
+🔴 **CE QUI ÉTAIT FAUX — « la pluie dès 5 mm vaut −15 % ».** La pluie seule ne fait presque rien :
+c'est **pluie ET ciel gris** qui écrase le CA. Sur 431 jours exploitables (mois et jour de semaine
+neutralisés, ouvertures tardives et `jours_speciaux` écartés) :
+
+| | **soleil < 2h** | 2-5h | 5h+ |
+|---|---|---|---|
+| pluie < 5 mm | 95 % *(41 j)* | 98 % *(53 j)* | 103 % *(285 j)* |
+| **pluie ≥ 5 mm** | 🔴 **72 %** *(20 j)* | 90 % *(7 j)* | **98 %** *(25 j)* |
+
+**Une journée à 5 mm de pluie mais avec du soleil fait 98 % — rien du tout.** Le cas qui coûte est
+la journée **grise de bout en bout sous la pluie** : **72 %, ~−270 €**, erreur type 5 points, soit
+**5,6 σ**. Le coefficient est **identique (72 %)** calculé sur tout l'échantillon ou sur les seules
+données d'**avant juillet 2026** : il est stable, ce n'est pas du bruit ajusté.
+💡 C'est ce qui explique le ratage du 29/11 (5,4 mm, **0,0 h de soleil** — pile cette case).
+
+🔴 **CE QUI ÉTAIT FAUX AUSSI — « LA CHALEUR tient ». Elle est RÉFUTÉE hors échantillon.** Les
+**13 jours à 30 °C et plus de juillet-novembre 2026 ont fait 100 % du prévu.** Le −14 % mesuré
+venait **entièrement de la canicule de juin 2026**, qui était dans la fenêtre d'ajustement.
+Appliquée en aveugle, la brique chaleur **dégrade** la prévision de 27 €/jour. **Ne pas la coder.**
+
+✅ **Le froid est re-réfuté une troisième fois**, maintenant sur 486 jours : tmax 0-5 °C → **101 %**,
+5-10 °C → **104 %**. Sujet définitivement clos.
+❌ **Le vent ne survit pas** : 98 % une fois la pluie et le gris retirés. À jeter.
+
+**Backtest en aveugle, 152 jours du 01/07 au 29/11/2026** (chaque jour prédit avec le seul passé) :
+
+| | Erreur/jour | En % | Biais total |
+|---|---|---|---|
+| Modèle actuel, sans météo | ±168 € | 19,3 % | +0,5 % |
+| **+ la seule brique pluie+gris** | **±165 €** | **18,7 %** | **0,0 %** |
+
+Le gain moyen est **faible (−3 €/jour)** parce qu'il ne porte que sur **6 jours sur 152** — mais sur
+ces 6 jours il vaut **−81 € d'erreur chacun** (210 → 129 €). Même profil que la veille manifs :
+rare, gros par occurrence.
+
+🔴 **PIÈGE À NE PAS REFAIRE : ne jamais renormaliser le coefficient météo** (le diviser par le
+coefficient moyen, ici 0,968). Les 127 jours normaux tombaient déjà **pile à 100 %** du prévu ; la
+renormalisation les remonte de 3,3 % à tort et **mange tout le gain** — c'est ce qui faisait sortir
+le test à 172 € au lieu de 165 €. La base glissante, la médiane et la traîne absorbent déjà la
+météo moyenne.
+
+⚠️ **Rien n'a été changé dans l'app** : le gérant a demandé une phase de tests seulement
+(30/11/2026). Les seuils en service restent pluie ≥ 5 mm et ≥ 30 °C.
+
+### Les trois verdicts *(mesurés le 29/11 sur 223 jours — voir la correction ci-dessus)*
 
 🔴 **1. LE FROID EST RÉFUTÉ, pas seulement « non démontré ».** 22 journées sous 5 °C font
 **102 à 104 %** d'une journée normale. Même les 3 jours à gel permanent font 102 %.
