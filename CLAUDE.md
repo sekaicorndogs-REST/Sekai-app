@@ -863,7 +863,11 @@ complètement.
 juridique, mais **la banque ne surveille pas le Moniteur** : il faut s'y rendre avec la
 publication + l'extrait BCE à jour. Vérifier aussi que la **BCE** et le **registre UBO**
 (obligation dans le mois) sont à jour, et que le **transfert des parts** est bouclé, pas
-seulement la démission. ⚠️ **La banque n'est pas notée dans ce fichier** — à demander.
+seulement la démission. ✅ **La banque est BELFIUS** (gérant, 01/12/2026). Numéro général **02 222 11 11**.
+⚠️ **Un mandataire ne se retire pas par téléphone** : passage en agence avec carte d'identité,
+publication au Moniteur, extrait BCE à jour et registre des parts. **Mandat d'administrateur
+et procuration sur le compte sont DEUX choses distinctes** — retirer l'un ne retire pas l'autre.
+Penser aussi à bloquer sa carte de débit.
 
 ### 🔴 LES MOTS DE PASSE SONT STOCKÉS EN CLAIR — découvert le 29/11/2026
 
