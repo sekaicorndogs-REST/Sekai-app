@@ -521,6 +521,25 @@ async function fetchCourbeJournee() {
   return out;
 }
 
+// ── CA TOTAL ANNONCÉ LE SOIR PAR LE GÉRANT (tout compris) ──
+// Depuis le 01/09/2026, le gérant donne chaque soir le CA de la journée, caisse
+// et Uber inclus. C'est une MESURE, là où `saisonnalite.hors_bornes` n'est qu'une
+// estimation mensuelle. Partout où une journée a son total annoncé, c'est lui qui
+// fait foi ; les autres gardent l'estimation.
+// 🔴 Ne jamais utiliser ces totaux dans une comparaison sur un an : 2025 n'a aucun
+// relevé, donc l'écart se lit bornes contre bornes, sinon il est faux.
+async function fetchCaJourDeclare() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/ca_jour_declare?select=date,ca_total`, { headers: HEADERS });
+  if (!res.ok) throw new Error("Fetch ca_jour_declare failed");
+  const lignes = await res.json();
+  const out: Record<string, number> = {};
+  lignes.forEach((l: any) => {
+    const v = parseFloat(l.ca_total);
+    if (l.date && Number.isFinite(v)) out[String(l.date).slice(0, 10)] = v;
+  });
+  return out;
+}
+
 async function fetchVentesProduits() {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/ventes_produits?select=*`, { headers: HEADERS });
   if (!res.ok) throw new Error("Fetch ventes_produits failed");
@@ -1530,6 +1549,8 @@ export default function App() {
   const [statsTheme, setStatsTheme] = useState<"mois"|"ca"|"panier"|"produits"|"finance">("mois");
   const [moisChoisi, setMoisChoisi] = useState(""); // "" = dernier mois disponible
   const [joursSpeciaux, setJoursSpeciaux] = useState<any[]>([]);
+  // date ISO -> CA total annoncé le soir (tout compris). Vide tant que rien n'est chargé.
+  const [caDeclare, setCaDeclare] = useState<Record<string, number>>({});
   const [meteo, setMeteo] = useState<Record<string, any>>({});
   // Semaine affichée dans l'onglet « La semaine ». 0 = en cours, 1 = la prochaine.
   const [weekOffset, setWeekOffset] = useState(0);
@@ -2117,6 +2138,7 @@ export default function App() {
       set(fetchVentes, setVentes),
       set(fetchPeriodes, setPeriodes),
       set(fetchJoursSpeciaux, setJoursSpeciaux),
+      set(fetchCaJourDeclare, setCaDeclare),
       set(fetchJoursFeries, setJoursFeries),
       set(fetchTopProduits, setTopProduits),
       set(fetchVentesProduits, setVentesProduits),
@@ -6692,12 +6714,29 @@ A travaillé sans être au planning — qui a été remplacé ?
             const l = saisonnalite.find((x: any) => x.mois === m);
             return l && l.hors_bornes != null && l.hors_bornes !== "" ? parseFloat(l.hors_bornes) || hb : hb;
           };
+          // Clé de journée en heure LOCALE. Pas `toISOString`, qui repasse en UTC et
+          // ferait basculer une commande de 20h sur le lendemain.
+          const cleJour = (d: Date) =>
+            d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+          // CA aux bornes journée par journée : c'est ce qu'on retranche du total
+          // annoncé le soir pour obtenir le hors-bornes RÉEL du jour.
+          const bornesParJour: Record<string, number> = {};
+          V.forEach(v => { const c = cleJour(v.d); bornesParJour[c] = (bornesParJour[c] || 0) + v.p; });
+          // Hors-bornes d'une journée : MESURÉ quand le gérant a donné le total du
+          // soir, estimé depuis `saisonnalite` sinon. Jamais négatif — un total
+          // annoncé arrondi sous les bornes ne doit pas retirer du CA.
+          const hbJour = (c: string, mois: number) => {
+            const t = caDeclare[c];
+            return t != null && bornesParJour[c] != null
+              ? Math.max(0, t - bornesParJour[c])
+              : hbDuMois(mois);
+          };
           const parMois: Record<string, { ca: number; n: number; jours: Set<string>; mois: number }> = {};
           const caParHeure: Record<number, { ca: number; n: number; jours: Set<string> }> = {};
           V.forEach(v => {
             const k = v.d.getFullYear() + "-" + String(v.d.getMonth() + 1).padStart(2, "0");
             (parMois[k] = parMois[k] || { ca: 0, n: 0, jours: new Set(), mois: v.d.getMonth() + 1 });
-            parMois[k].ca += v.p; parMois[k].n++; parMois[k].jours.add(v.d.toDateString());
+            parMois[k].ca += v.p; parMois[k].n++; parMois[k].jours.add(cleJour(v.d));
             const h = v.d.getHours();
             (caParHeure[h] = caParHeure[h] || { ca: 0, n: 0, jours: new Set() });
             caParHeure[h].ca += v.p; caParHeure[h].n++; caParHeure[h].jours.add(v.d.toDateString());
@@ -6705,10 +6744,18 @@ A travaillé sans être au planning — qui a été remplacé ?
           const moisStats = Object.entries(parMois)
             .map(([k, o]) => {
               const j = o.jours.size;
+              // Somme journée par journée, et non hors-bornes du mois × jours : les
+              // journées relevées apportent leur valeur mesurée, les autres l'estimation.
+              const hbTot = [...o.jours].reduce((s, c) => s + hbJour(c, o.mois), 0);
               return {
                 k, mois: o.mois, jours: j,
-                caTot: o.ca + hbDuMois(o.mois) * j,
-                caJour: o.ca / j + hbDuMois(o.mois),
+                caTot: o.ca + hbTot,
+                caJour: (o.ca + hbTot) / j,
+                // Aux bornes seules. C'est la base des COMPARAISONS : depuis que les
+                // mois relevés portent un hors-bornes mesuré et les autres une
+                // estimation, un écart calculé tout compris comparerait deux mesures
+                // de nature différente. 2025 n'a aucun relevé.
+                caJourB: o.ca / j,
                 cmdJour: o.n / j,
                 panier: o.ca / o.n,
               };
@@ -6752,21 +6799,25 @@ A travaillé sans être au planning — qui a été remplacé ?
             V.forEach(v => {
               const k = v.d.getFullYear() + "-" + String(v.d.getMonth() + 1).padStart(2, "0");
               if (k !== moisVu) return;
-              const j = v.d.toISOString().slice(0, 10);
+              const j = cleJour(v.d);
               (acc[j] = acc[j] || { ca: 0, n: 0, dow: v.d.getDay() });
               acc[j].ca += v.p; acc[j].n++;
             });
             return Object.entries(acc).map(([d, o]) => ({ d, ...o })).sort((a, b) => a.d.localeCompare(b.d));
           })();
-          const hbVu = mCourant ? hbDuMois(mCourant.mois) : hb;
+          const moisVuNum = mCourant ? mCourant.mois : new Date().getMonth() + 1;
+          // Nombre de journées du mois dont le total du soir a été relevé : sert à
+          // dire à l'écran si le mois affiché est mesuré ou encore estimé.
+          const joursReleves = joursDuMois.filter(x => caDeclare[x.d] != null).length;
           const dowMois = (() => {
-            const acc: Record<number, { ca: number; n: number; j: number }> = {};
+            const acc: Record<number, { ca: number; n: number; j: number; hb: number }> = {};
             joursDuMois.forEach(x => {
-              (acc[x.dow] = acc[x.dow] || { ca: 0, n: 0, j: 0 });
+              (acc[x.dow] = acc[x.dow] || { ca: 0, n: 0, j: 0, hb: 0 });
               acc[x.dow].ca += x.ca; acc[x.dow].n += x.n; acc[x.dow].j++;
+              acc[x.dow].hb += hbJour(x.d, moisVuNum);
             });
             return [1, 2, 3, 4, 5, 6, 0].filter(d => acc[d]).map(d => ({
-              dow: d, moy: acc[d].ca / acc[d].j + hbVu, cmd: acc[d].n / acc[d].j, j: acc[d].j,
+              dow: d, moy: (acc[d].ca + acc[d].hb) / acc[d].j, cmd: acc[d].n / acc[d].j, j: acc[d].j,
               ticket: acc[d].n ? acc[d].ca / acc[d].n : 0,   // aux bornes seules
             }));
           })();
@@ -6994,10 +7045,10 @@ A travaillé sans être au planning — qui a été remplacé ?
               {/* ══════ THÈME : LE MOIS ══════ */}
               {theme("mois") && mCourant && (() => {
                 const nomM = MOIS_LONG[mCourant.mois - 1] + " " + moisVu.slice(0, 4);
-                const dCA = evol(mCourant.caJour, mPrecedent?.caJour);
+                const dCA = evol(mCourant.caJourB, mPrecedent?.caJourB);
                 const dTicket = evol(mCourant.panier, mPrecedent?.panier);
                 const dCmd = evol(mCourant.cmdJour, mPrecedent?.cmdJour);
-                const dAn = evol(mCourant.caJour, mAnnePassee?.caJour);
+                const dAn = evol(mCourant.caJourB, mAnnePassee?.caJourB);
                 const fleche = (v: number | null) => v == null ? "" : v >= 0 ? "▲" : "▼";
                 const coul = (v: number | null) => v == null ? "#c8a878" : v >= 0 ? "#1f6e42" : "#e8213a";
                 const pct = (v: number | null) => v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(1) + " %";
@@ -7025,6 +7076,9 @@ A travaillé sans être au planning — qui a été remplacé ?
                     </div>
                     <div style={{ color: "#c8a878", fontSize: "0.7rem", marginBottom: "0.7rem" }}>
                       {mCourant.jours} jours d'ouverture · caisse et Uber inclus
+                      {joursReleves > 0 && (joursReleves >= mCourant.jours
+                        ? " · relevé chaque soir"
+                        : ` · ${joursReleves} jour${joursReleves > 1 ? "s" : ""} relevé${joursReleves > 1 ? "s" : ""}, le reste estimé`)}
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem" }}>
                       {[
@@ -7042,7 +7096,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       ))}
                     </div>
                     <div style={{ color: "#c8a878", fontSize: "0.64rem", marginTop: "0.6rem", paddingTop: "0.5rem", borderTop: "1px solid #ffffff1a" }}>
-                      Évolutions par rapport à {mPrecedent ? MOIS_LONG[mPrecedent.mois - 1].toLowerCase() : "—"}
+                      Évolutions aux bornes, par rapport à {mPrecedent ? MOIS_LONG[mPrecedent.mois - 1].toLowerCase() : "—"}
                       {mAnnePassee && <> · sur un an : <strong style={{ color: dAn != null && dAn >= 0 ? "#8fd6a6" : "#ff9b9b" }}>{pct(dAn)}</strong></>}
                     </div>
                   </div>
@@ -7190,7 +7244,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
                         <span style={{ color: "#a07848" }}>Meilleure journée</span>
                         <span style={{ color: "#1f6e42", fontWeight: 700, textTransform: "capitalize" as const }}>
-                          {new Date(topJourMois.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })} · {fmt(topJourMois.ca + hbVu)} €
+                          {new Date(topJourMois.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })} · {fmt(topJourMois.ca + hbJour(topJourMois.d, moisVuNum))} €
                         </span>
                       </div>
                     )}
@@ -7198,7 +7252,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
                         <span style={{ color: "#a07848" }}>Journée la plus faible</span>
                         <span style={{ color: "#e8213a", fontWeight: 700, textTransform: "capitalize" as const }}>
-                          {new Date(basJourMois.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })} · {fmt(basJourMois.ca + hbVu)} €
+                          {new Date(basJourMois.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })} · {fmt(basJourMois.ca + hbJour(basJourMois.d, moisVuNum))} €
                         </span>
                       </div>
                     )}

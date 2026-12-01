@@ -464,7 +464,7 @@ Un export « sale » (events, périodes mélangées) reste exploitable : filtrer
 | `courses_remplacements` | Remplacement ponctuel de courses, une ligne par semaine (lundi) |
 | `parametres` | Clé/valeur partagé : `ca_hors_bornes`, `courses_ordre`, `courses_ancrage` |
 | `journal` | **Journal de bord append-only.** Idées, projets évoqués, décisions, questions ouvertes. **À lire au démarrage de chaque session.** Ne jamais supprimer une ligne |
-| `ca_jour_declare` | **CA quotidien annoncé par le gérant en fin de journée, tout compris.** Créée le 01/09/2026. `ca_total` − CA bornes de `ventes` = **hors-bornes réel du jour** |
+| `ca_jour_declare` | **CA quotidien annoncé par le gérant en fin de journée, tout compris.** Créée le 01/09/2026. `ca_total` − CA bornes de `ventes` = **hors-bornes réel du jour**. ✅ **Lue par l'app depuis le 01/12/2026** (voir ci-dessous) |
 
 ⚠️ Les horodatages de `ventes` sont des **heures locales stockées avec un fuseau UTC**.
 Ne pas convertir les fuseaux, lire l'heure telle quelle. Seules 2 commandes sur 23 444
@@ -2479,6 +2479,31 @@ mois rentable. Et le résultat tombe de **~5 857 € en septembre à ~3 131 €*
 ✅ `saisonnalite.mois = 11` est passé en 2026 (migration `saisonnalite_novembre_2026_mois_complet`) :
 847 → **841** aux bornes, 150 → **120** de hors-bornes, 997 → **961** au total.
 Semaine **774 €/jour** (21 j), week-end **997 €/jour** (9 j).
+
+### 🟢 L'APP LIT ENFIN `ca_jour_declare` — 01/12/2026
+
+**Trouvé par le gérant**, qui a vu l'écran afficher **1 158 €** le 01/12 alors qu'il avait
+annoncé **1 130 €**, et a objecté : *« mais le chiffre que je te donne c'est tout compris »*.
+Il avait raison. L'app calculait 1 007,80 € de bornes **+ 150 € du paramètre**, et
+🔴 **le nom `ca_jour_declare` n'apparaissait pas une seule fois dans `App.tsx`** : depuis le
+01/09, les relevés du soir ne servaient qu'aux analyses et au recalage de `saisonnalite`.
+
+**Ce qui change :** le hors-bornes est désormais calculé **journée par journée**, par
+`hbJour()` — **mesuré** (`ca_jour_declare` − bornes du jour) quand le relevé existe,
+**estimé** depuis `saisonnalite` sinon. Le total du mois est la somme des journées, et non
+plus `hors_bornes × jours`. L'en-tête du mois dit lequel des deux : « relevé chaque soir »
+ou « n jours relevés, le reste estimé ».
+
+🔴 **ET LES COMPARAISONS SONT PASSÉES AUX BORNES SEULES** (`caJourB`). Sans ça, l'écart sur
+un an aurait opposé un 2026 **mesuré** à un 2025 **estimé à 150 €** — deux grandeurs de
+nature différente. 2025 ne porte aucun relevé, et n'en portera jamais. Le libellé de
+l'écran le dit : « Évolutions **aux bornes** ». **Ne jamais rebrancher ces pourcentages sur
+`caJour`.**
+
+⚠️ `hbJour()` est **borné à 0** : un total annoncé arrondi sous les bornes ne doit pas
+retirer du CA. Et les clés de journée passent par `cleJour()`, en heure **locale** — un
+`toISOString()` ferait basculer une commande de 20h sur le lendemain. C'était déjà le cas
+dans `joursDuMois`, corrigé au passage.
 
 ## ⚠️ Décisions déjà prises — À LIRE AVANT TOUTE ANALYSE
 
