@@ -2505,6 +2505,37 @@ retirer du CA. Et les clés de journée passent par `cleJour()`, en heure **loca
 `toISOString()` ferait basculer une commande de 20h sur le lendemain. C'était déjà le cas
 dans `joursDuMois`, corrigé au passage.
 
+## 📆 Relevé quotidien de DÉCEMBRE 2026 — en cours
+
+| Jour | Annoncé | Bornes | Hors-bornes | Témoin 2025 |
+|---|---|---|---|---|
+| **mar 01/12** | 1 130 € | 1 007,80 € · 79 cmd | 122,20 € | mar 02/12 : 797,00 € → **+26 %** |
+| **mer 02/12** | 1 030 € | 836,60 € · 67 cmd | 193,40 € | mer 03/12 : 1 025,20 € → **−18 %** |
+| **jeu 03/12** | 1 150 € | 1 061,20 € · 87 cmd | 88,80 € | jeu 04/12 : 573,70 € → **+85 %** |
+| **Cumul 3 j** | **3 310 €** | **2 905,60 €** | **135 €/jour** | |
+
+Complétude OK, aucun trou de référence.
+
+🔴 **CORRECTION DU 04/12/2026 — je me suis trompé de JOUR DE SEMAINE pendant trois jours.**
+**Trouvé par le gérant** : *« cette année le 1 décembre c'est mardi »*. J'avais écrit
+« lundi 01/12 » et « mardi 02/12 ». **Le 01/12/2026 est un MARDI, le 02 un MERCREDI.**
+
+**Ce que ça a faussé :** j'ai comparé le 01/12 au **lundi** 01/12/2025 (626 €) au lieu du
+**mardi** 02/12/2025 (797 €), et je l'ai jugé contre le lundi moyen (881 €) au lieu du
+mardi moyen (784 €). Le 02/12 a été présenté comme un mardi correct alors que c'est un
+**mercredi faible** : 837 € contre 900 € de moyenne et **−18 % contre son témoin**, à flux
+identique (67 contre 65 commandes) — tout l'écart vient du ticket.
+
+🔴 **RÈGLE : ne jamais déduire le jour de semaine de tête. Le vérifier en base**
+(`to_char(date,'TMDay')`) avant d'écrire un jour ou de choisir un témoin. Le témoin se
+choisit sur le **même jour de semaine de la même semaine du mois**, donc une erreur de
+jour fausse mécaniquement la comparaison. Même famille d'erreur que la composition en
+jours de semaine (21/11) et les moyennes par jour de semaine (15/09), un cran plus bas.
+
+⚠️ Le gérant a annoncé les 1 030 € en écrivant « Mardi », alors que le jour manquant était
+le mercredi 02/12. Enregistré sur le **02/12**, le mardi 01/12 ayant déjà ses 1 130 €
+donnés le soir même. À redresser s'il dit le contraire.
+
 ## ⚠️ Décisions déjà prises — À LIRE AVANT TOUTE ANALYSE
 
 Le travail des sessions précédentes est stocké en base, **pas dans la conversation**.
