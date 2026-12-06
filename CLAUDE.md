@@ -3280,8 +3280,35 @@ montée vers le 25 : **86 % → 107 % → 125 % → 132 %**.
 🔴 **DÉSACTIVÉE LE JOUR MÊME, À LA DEMANDE DU GÉRANT** : *« pour mercredi tes prédictions
 sont trop [basses], mets comme il était juste avant »*. La brique faisait tomber le
 mercredi 02/12 de **925 € à 755 €**, et toute la première semaine de décembre de 13 à
-21 %. `coefNoel()` renvoie désormais 1 dans tous les cas.
-**C'est une décision, pas un oubli : ne pas la réactiver sans qu'il le redemande.**
+21 %. `coefNoel()` renvoyait 1 dans tous les cas.
+
+### 🟢 RÉACTIVÉE LE 06/12/2026 — mais À MOITIÉ, et les tranches basses sont RÉFUTÉES
+
+Le gérant : *« Réactive la brique Noël »*. **Seules les trois tranches HAUTES sont
+remises** (15-21 ×1,079 · 22-25 ×1,325 · 26-31 ×1,083). Avant le 15 décembre la brique
+reste **neutre**.
+
+🔴 **Parce que les deux tranches basses sont maintenant CONTREDITES PAR LES DONNÉES, pas
+seulement contestées par le gérant :**
+
+| 1re semaine de décembre | Par jour | Rapport à la moyenne de décembre |
+|---|---|---|
+| 2025 | 746 € | **0,74** ← le coefficient encodé |
+| **2026 *(6 jours)*** | **1 117 €** | **1,11** |
+
+**C'est l'inverse exact.** Et ça s'est vu à l'écran avant d'être calculé : le samedi 05/12
+et le dimanche 06/12 sont tous deux sortis très au-dessus du prévu — **+435 € le dimanche,
+soit 2,4 fois la fourchette de ±178 €**. Appliquer 0,743 cette semaine aurait dégradé le
+modèle immédiatement.
+
+💡 **Le jugement du gérant le 29/11 était donc juste, et pour la bonne raison** : il
+trouvait les prévisions de début décembre trop basses. Les données lui donnent raison
+six jours plus tard.
+
+🔴 **Conséquence pour le recalage du 2 janvier 2027 : la question « les deux décembres
+concordent-ils ? » est DÉJÀ tranchée pour le début du mois, et c'est NON.** Ne pas
+remettre 0,743 sans une troisième année. Les tranches hautes, elles, n'ont jamais été
+contredites — mais elles ne reposent toujours que sur un seul décembre.
 
 💡 **Et son jugement a un vrai fondement** : les coefficients ne reposent que sur UN
 décembre, et celui de 2025 porte l'effondrement de novembre juste avant — le niveau de

@@ -2883,16 +2883,42 @@ export default function App() {
    *
    * 🔴 DÉSACTIVÉE LE 29/11/2026, À LA DEMANDE DU GÉRANT. Il a trouvé les prévisions
    * du début décembre trop basses — le mercredi 02/12 tombait à 755 € contre 925 €
-   * sans la brique — et a demandé de revenir à l'état précédent. **C'est une
-   * décision, pas un oubli : ne pas la réactiver sans qu'il le redemande.**
+   * sans la brique — et a demandé de revenir à l'état précédent.
    *
-   * Les coefficients mesurés sont CONSERVÉS ci-dessous, parce qu'ils seront
-   * recalés sur DEUX décembres début janvier 2027 (voir les Points ouverts de
-   * CLAUDE.md). S'ils se confirment, on en reparlera avec deux années au lieu d'une :
+   * ═══ RÉACTIVÉE LE 06/12/2026, MAIS À MOITIÉ SEULEMENT ═══
+   *
+   * Le gérant a demandé de la remettre. Les cinq tranches mesurées en 2025 étaient :
    *   1-7 déc 0,743 · 8-14 déc 0,922 · 15-21 déc 1,079 · 22-25 déc 1,325 · 26-31 déc 1,083
+   *
+   * 🔴 LES DEUX TRANCHES BASSES SONT RÉFUTÉES PAR 2026, et c'est mesuré, pas supposé.
+   * La 1re semaine de décembre 2025 avait fait 746 €/jour contre 1 009 € de moyenne
+   * du mois, soit 0,74 — d'où le coefficient. **Les six premiers jours de décembre
+   * 2026 font 1 117 €/jour, soit 1,11 de cette même moyenne.** C'est l'inverse exact,
+   * et ça s'est vu à l'écran : le samedi 05/12 et le dimanche 06/12 sont tous deux
+   * sortis très au-dessus du prévu (+435 € le dimanche, 2,4 fois la fourchette).
+   * Appliquer 0,743 cette semaine aurait dégradé le modèle immédiatement.
+   *
+   * 🔴 La partie HAUTE, elle, n'a jamais été contredite, et c'est la seule utile :
+   * c'est elle qui dit de renforcer l'effectif la semaine du 22. Elle est donc la
+   * seule réactivée. Avant le 15 décembre la brique reste NEUTRE (×1).
+   *
+   * ⚠️ Toujours UN SEUL décembre observé pour les tranches hautes, 7 journées
+   * chacune. Le recalage sur deux années reste à faire début janvier 2027 — et la
+   * vraie question y est maintenant tranchée pour le début du mois : les deux
+   * décembres NE CONCORDENT PAS. Ne pas remettre 0,743 sans une troisième année.
    */
-  function coefNoel(_dateStr: string): { coef: number; nom: string } {
-    return { coef: 1, nom: "" };
+  const NOEL_TRANCHES: Array<[number, number, number, string]> = [
+    // [jour début, jour fin, coefficient, libellé]
+    [15, 21, 1.079, "approche de Noël"],
+    [22, 25, 1.325, "veille de Noël"],
+    [26, 31, 1.083, "entre Noël et Nouvel An"],
+  ];
+
+  function coefNoel(dateStr: string): { coef: number; nom: string } {
+    if (dateStr.slice(5, 7) !== "12") return { coef: 1, nom: "" };
+    const j = Number(dateStr.slice(8, 10));
+    const t = NOEL_TRANCHES.find(([a, b]) => j >= a && j <= b);
+    return t ? { coef: t[2], nom: t[3] } : { coef: 1, nom: "" };
   }
 
   /**
