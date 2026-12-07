@@ -2536,6 +2536,27 @@ jours de semaine (21/11) et les moyennes par jour de semaine (15/09), un cran pl
 le mercredi 02/12. Enregistré sur le **02/12**, le mardi 01/12 ayant déjà ses 1 130 €
 donnés le soir même. À redresser s'il dit le contraire.
 
+### 🟢 L'onglet « Cagnotte » — le cash à déposer, ajouté le 07/12/2026
+
+**Demande du gérant.** Finances → **Cagnotte**, réservé à **Abdel et Mohammed** (il
+réutilise `canSeeMaroc`, même public, même mécanique).
+
+🔴 **Ce n'est PAS une épargne qui s'accumule.** Le gérant l'a précisé : *« c'est juste
+pour savoir combien de cash on doit déposer par mois à la banque »*. Donc **le total du
+MOIS EN COURS est le seul chiffre utile**, et chaque mois repart de zéro une fois le
+dépôt fait. L'écran le dit en toutes lettres sous les mois passés : *« chaque mois est
+soldé par son dépôt — ces montants ne s'additionnent pas »*. **Ne pas ajouter un cumul
+général**, ce serait un chiffre faux.
+
+Table **`cagnotte_jour`** : `date` (**clé primaire**), `montant`, `note`, `saisi_par`.
+🔴 **La date est la clé primaire exprès** : réencoder le même jour **corrige** le montant
+au lieu d'ajouter une deuxième ligne. Sans ça, une double saisie gonflerait le total à
+déposer sans que personne le voie. L'écran prévient quand le jour porte déjà un montant.
+
+⚠️ **« Seul Moha et moi » n'est vrai qu'à l'écran.** La table rejoint les 48 sans RLS :
+la clé anon peut la lire. **Signalé au gérant avant de coder**, il a répondu que ce
+n'est pas sensible. À inclure dans le chantier RLS comme les autres.
+
 ## ⚠️ Décisions déjà prises — À LIRE AVANT TOUTE ANALYSE
 
 Le travail des sessions précédentes est stocké en base, **pas dans la conversation**.

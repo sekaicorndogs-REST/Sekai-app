@@ -1069,6 +1069,30 @@ async function updateProjetMaroc(id, data) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/projet_maroc?id=eq.${id}`, { method: "PATCH", headers: HEADERS, body: JSON.stringify({ ...data, updated_at: new Date().toISOString() }) });
   if (!res.ok) throw new Error("Update projet maroc failed");
 }
+// ── CAGNOTTE : le cash mis de côté chaque jour ─────────────
+// Le total du MOIS est ce qu'il reste à déposer à la banque ; il repart de zéro
+// au mois suivant, une fois le dépôt fait. Ce n'est donc PAS un cumul sans fin.
+// 🔴 La date est la clé primaire : réencoder le même jour CORRIGE le montant au
+// lieu d'ajouter une deuxième ligne. C'est voulu — sans ça, une double saisie
+// gonflerait le total à déposer sans qu'on s'en aperçoive.
+async function fetchCagnotte() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/cagnotte_jour?select=*&order=date.desc`, { headers: HEADERS });
+  if (!res.ok) throw new Error("Fetch cagnotte failed");
+  return res.json();
+}
+async function upsertCagnotte(date: string, montant: number, note: string, par?: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/cagnotte_jour?on_conflict=date`, {
+    method: "POST",
+    headers: { ...HEADERS, Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ date, montant, note: note || null, saisi_par: par || null, maj_le: new Date().toISOString() }),
+  });
+  if (!res.ok) { const e = await res.text(); throw new Error(e); }
+}
+async function deleteCagnotte(date: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/cagnotte_jour?date=eq.${date}`, { method: "DELETE", headers: HEADERS });
+  if (!res.ok) throw new Error("Delete cagnotte failed");
+}
+
 async function fetchMarocLignes(projetId) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/projet_maroc_lignes?select=*&projet_id=eq.${projetId}&order=type.asc,ordre.asc`, { headers: HEADERS });
   if (!res.ok) throw new Error("Fetch lignes maroc failed");
@@ -1655,7 +1679,14 @@ export default function App() {
   // Quel QR de virement est ouvert : un seul à la fois, sinon l'écran déborde.
   const [qrOuvert, setQrOuvert] = useState<string | null>(null);
   const [charges, setCharges] = useState<any[]>([]);
-  const [financesView, setFinancesView] = useState<"sorties"|"resume"|"taches"|"event"|"carte"|"maroc">("resume");
+  const [financesView, setFinancesView] = useState<"sorties"|"resume"|"taches"|"event"|"carte"|"maroc"|"cagnotte">("resume");
+  const [cagnotte, setCagnotte] = useState<any[]>([]);
+  const [cagMontant, setCagMontant] = useState("");
+  const [cagNote, setCagNote] = useState("");
+  const [cagDate, setCagDate] = useState(() => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  });
   // Projet Maroc (privé — Abdel & Mohammed uniquement)
   const [marocProjet, setMarocProjet] = useState<any>(null);
   const [marocLignes, setMarocLignes] = useState<any[]>([]);
@@ -1869,6 +1900,11 @@ export default function App() {
   // Accès au projet Maroc : réservé à Abdel & Mohammed (admins)
   const MAROC_ALLOWED = ["abdel", "mohammed"];
   const canSeeMaroc = isAdmin && MAROC_ALLOWED.includes((currentUser?.prenom || "").trim().toLowerCase());
+  // La Cagnotte a le même public que le projet Maroc : Abdel et Mohammed.
+  // ⚠️ Ce filtre est côté ÉCRAN seulement. La base n'a pas de RLS, donc la clé
+  // anon peut lire la table. Ne rien y mettre de sensible — ici c'est du cash
+  // de gestion, le gérant l'a confirmé le 07/12/2026.
+  const canSeeCagnotte = canSeeMaroc;
   // Onglet Finances affiché « en maintenance » pour ces comptes : l'onglet reste
   // visible, mais son contenu et ses chargements de données sont remplacés par
   // un écran de travaux. Abdel et Mohammed gardent l'accès normal.
@@ -2385,6 +2421,23 @@ export default function App() {
     } catch { flash("❌ Erreur chargement finances"); }
     finally { setFinancesLoading(false); }
   }
+  // ── Cagnotte ──
+  async function loadCagnotte() {
+    try { setCagnotte(await fetchCagnotte()); }
+    catch { flash("❌ Erreur chargement cagnotte"); }
+  }
+  async function saveCagnotte(date: string, montant: number, note: string) {
+    try {
+      await upsertCagnotte(date, montant, note, currentUser?.prenom);
+      await loadCagnotte();
+      flash("💰 Enregistré");
+    } catch { flash("❌ Erreur"); }
+  }
+  async function supprimerCagnotte(date: string) {
+    try { await deleteCagnotte(date); await loadCagnotte(); flash("🗑️ Supprimé"); }
+    catch { flash("❌ Erreur"); }
+  }
+
   // ── Projet Maroc ──
   async function loadMaroc() {
     setMarocLoading(true);
@@ -5894,6 +5947,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               {id:"carte",     label:"Carte",     Icon:Utensils,   vue:"carte"},
               {id:"event",     label:"Event",     Icon:PartyPopper,vue:"event"},
               {id:"taches",    label:"Tâches",    Icon:ListChecks, vue:"taches"},
+              ...(canSeeCagnotte ? [{id:"cagnotte", label:"Cagnotte", Icon:Wallet, vue:"cagnotte"}] : []),
               ...(canSeeMaroc ? [{id:"maroc", label:"Maroc", Icon:Target, vue:"maroc"}] : []),
             ].map(tab => {
               const actif = tab.section
@@ -5905,6 +5959,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   if (tab.section) { setResumeSection(tab.section); loadFinances(); }
                   if (tab.vue === "sorties") loadFinances();
                   if (tab.vue === "maroc") loadMaroc();
+                  if (tab.vue === "cagnotte") loadCagnotte();
                   if (tab.vue === "carte") loadMenu();
                   if (tab.vue === "event") { setEventView("historique"); setShowEventForm(false); loadEvents(); }
                 }}
@@ -5914,6 +5969,119 @@ A travaillé sans être au planning — qui a été remplacé ?
             );})}
           </div>
         </div>
+
+        {/* ── CAGNOTTE : le cash à déposer (privé : Abdel & Mohammed) ──
+            Le chiffre utile est le total du MOIS EN COURS : c'est ce qu'il reste
+            à porter à la banque. Les mois passés sont là pour mémoire, pas pour
+            être additionnés — chaque mois est soldé par son dépôt. */}
+        {financesView === "cagnotte" && canSeeCagnotte && (() => {
+          const CARD = { background: "#ffffff", border: "1px solid #efe0c9", borderRadius: "16px", boxShadow: "0 1px 3px rgba(61,26,10,0.05)" } as const;
+          const LBL = { color: "#a07848", fontSize: "0.68rem", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" as const };
+          const eur = (n: number) => n.toLocaleString("fr-BE", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+          const MOIS_L = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+
+          const moisCourant = cagDate.slice(0, 7);
+          const parMois: Record<string, { total: number; n: number }> = {};
+          cagnotte.forEach(l => {
+            const k = String(l.date).slice(0, 7);
+            (parMois[k] = parMois[k] || { total: 0, n: 0 });
+            parMois[k].total += Number(l.montant) || 0;
+            parMois[k].n++;
+          });
+          const moisTries = Object.keys(parMois).sort().reverse();
+          const duMois = cagnotte
+            .filter(l => String(l.date).slice(0, 7) === moisCourant)
+            .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+          const totalMois = parMois[moisCourant]?.total || 0;
+          const dejaSaisi = cagnotte.find(l => String(l.date).slice(0, 10) === cagDate);
+
+          return (<>
+            {/* Le chiffre qui sert : ce qu'il reste à déposer ce mois-ci */}
+            <div style={{ ...CARD, padding: "1rem", background: "linear-gradient(135deg,#1f6e42 0%,#2d8f58 100%)" }}>
+              <div style={{ color: "#c8e8d4", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const }}>
+                À déposer · {MOIS_L[Number(moisCourant.slice(5, 7)) - 1]} {moisCourant.slice(0, 4)}
+              </div>
+              <div style={{ color: "#fff", fontSize: "2.1rem", fontWeight: 800, lineHeight: 1.15 }}>{eur(totalMois)} €</div>
+              <div style={{ color: "#c8e8d4", fontSize: "0.7rem" }}>
+                {duMois.length} jour{duMois.length > 1 ? "s" : ""} encodé{duMois.length > 1 ? "s" : ""}
+                {duMois.length > 0 && <> · {eur(totalMois / duMois.length)} € en moyenne</>}
+              </div>
+            </div>
+
+            {/* Saisie */}
+            <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
+              <div style={{ ...LBL, marginBottom: "0.6rem" }}>Ajouter une journée</div>
+              <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.4rem" }}>
+                <input type="date" value={cagDate} onChange={e => setCagDate(e.target.value)}
+                  style={{ flex: 1, minWidth: 0, padding: "0.5rem", border: "1px solid #efe0c9", borderRadius: "10px", fontSize: "0.85rem", fontFamily: "'Poppins', sans-serif", color: "#3d1a0a", background: "#fff" }} />
+                <input type="number" inputMode="decimal" placeholder="€" value={cagMontant}
+                  onChange={e => setCagMontant(e.target.value)}
+                  style={{ width: "6.5rem", padding: "0.5rem", border: "1px solid #efe0c9", borderRadius: "10px", fontSize: "0.85rem", fontFamily: "'Poppins', sans-serif", color: "#3d1a0a" }} />
+              </div>
+              <input placeholder="Note (facultatif)" value={cagNote} onChange={e => setCagNote(e.target.value)}
+                style={{ width: "100%", boxSizing: "border-box" as const, padding: "0.5rem", border: "1px solid #efe0c9", borderRadius: "10px", fontSize: "0.85rem", fontFamily: "'Poppins', sans-serif", color: "#3d1a0a", marginBottom: "0.5rem" }} />
+              {dejaSaisi && (
+                <div style={{ color: "#c87a28", fontSize: "0.7rem", marginBottom: "0.4rem" }}>
+                  ⚠️ Ce jour porte déjà {eur(Number(dejaSaisi.montant))} € — enregistrer le remplacera.
+                </div>
+              )}
+              <button
+                disabled={cagMontant.trim() === "" || !Number.isFinite(Number(cagMontant))}
+                onClick={() => {
+                  saveCagnotte(cagDate, Number(cagMontant), cagNote);
+                  setCagMontant(""); setCagNote("");
+                }}
+                style={{ width: "100%", background: cagMontant.trim() === "" ? "#e8d8c0" : "#1f6e42", color: "#fff", border: "none", borderRadius: "10px", padding: "0.6rem", fontSize: "0.85rem", fontWeight: 700, fontFamily: "'Poppins', sans-serif", cursor: cagMontant.trim() === "" ? "default" : "pointer" }}>
+                Enregistrer
+              </button>
+            </div>
+
+            {/* Le détail du mois en cours */}
+            <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
+              <div style={{ ...LBL, marginBottom: "0.5rem" }}>Le détail du mois</div>
+              {duMois.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.78rem" }}>Rien encore ce mois-ci.</div>}
+              {duMois.map(l => (
+                <div key={l.date} style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.4rem 0", borderBottom: "1px solid #f6ecdc" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ color: "#3d1a0a", fontSize: "0.8rem", fontWeight: 600 }}>
+                      {new Date(String(l.date) + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}
+                    </div>
+                    {(l.note || l.saisi_par) && (
+                      <div style={{ color: "#c8a878", fontSize: "0.66rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>
+                        {l.note}{l.note && l.saisi_par ? " · " : ""}{l.saisi_par}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ color: "#1f6e42", fontSize: "0.9rem", fontWeight: 800, whiteSpace: "nowrap" as const }}>{eur(Number(l.montant))} €</div>
+                  <button onClick={() => supprimerCagnotte(l.date)}
+                    style={{ background: "none", border: "none", color: "#d9b48c", cursor: "pointer", padding: "0.2rem", lineHeight: 0 }}
+                    aria-label="Supprimer">
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Les mois passés — pour mémoire, PAS à additionner */}
+            {moisTries.filter(m => m !== moisCourant).length > 0 && (
+              <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
+                <div style={{ ...LBL, marginBottom: "0.1rem" }}>Les mois passés</div>
+                <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.6rem" }}>
+                  Chaque mois est soldé par son dépôt — ces montants ne s'additionnent pas.
+                </div>
+                {moisTries.filter(m => m !== moisCourant).map(m => (
+                  <div key={m} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "0.35rem 0", borderBottom: "1px solid #f6ecdc" }}>
+                    <span style={{ color: "#3d1a0a", fontSize: "0.8rem", textTransform: "capitalize" as const }}>
+                      {MOIS_L[Number(m.slice(5, 7)) - 1].toLowerCase()} {m.slice(0, 4)}
+                      <span style={{ color: "#c8a878", fontSize: "0.66rem" }}> · {parMois[m].n} j</span>
+                    </span>
+                    <strong style={{ color: "#3d1a0a", fontSize: "0.85rem" }}>{eur(parMois[m].total)} €</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>);
+        })()}
 
         {/* ── PROJET MAROC (privé : Abdel & Mohammed) ── */}
         {financesView === "maroc" && canSeeMaroc && (() => {
