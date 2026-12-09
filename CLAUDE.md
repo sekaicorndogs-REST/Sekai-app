@@ -293,11 +293,17 @@ différents**. Au-delà du quota les cotisations passent au taux plein.
   des frais » — NE S'EST PAS RÉALISÉE.** Ne pas la réutiliser comme un fait.
   **Bilan réel du cambriolage : monnayeur couvert à 100 %, −181,50 € de franchise,
   −1 800 € d'espèces.** La porte forcée n'est pas dans le périmètre Grenke.
-  ⚠️ Et c'est plus large : **`finances_charges` ne porte AUCUNE ligne d'assurance**,
-  d'aucune sorte — ni incendie, ni RC exploitation, ni perte d'exploitation.
-  **Réserve : l'absence de ligne ne prouve pas l'absence de contrat.** Une assurance
-  incendie est normalement exigée par le bail et pourrait être payée ailleurs. **À
-  vérifier dans le bail (session Comptabilité) avant d'affirmer qu'il n'y a rien.**
+  ✅ **TRANCHÉ LE 09/12/2026 : IL Y A BIEN DES ASSURANCES, la réserve était justifiée.**
+  Réponse du courtier **Mariens & Co** (Madison Vincent) au gérant le 03/11/2026 :
+  **CHERRY FOOD** (client Baloise `EGY575`) a **trois contrats EN VIGUEUR et en ordre de
+  paiement** — **3647734 incendie, Rue de Malines 50, c'est-à-dire LE RESTAURANT**
+  (échéance 02/09), 3647640 incendie Rue du Béguinage 2 à Wavre (15/07), et **7N30933
+  RC entreprise** (03/09).
+  🔴 **MONAB, en revanche : TOUS les contrats RÉSILIÉS pour non-paiement de prime**,
+  avertissement envoyé le 21/05/2026. C'est cohérent avec la fermeture du 13/12/2025.
+  ⚠️ Donc `finances_charges` ne porte aucune ligne d'assurance **alors que les contrats
+  existent** : les primes sont payées ailleurs (société ou courtier). **À retrouver** —
+  c'est une charge réelle absente du modèle.
   ⚠️ Ne pas proposer d'en souscrire comme une évidence : c'est une charge récurrente
   nouvelle (~40 à 80 €/mois) contre une trésorerie à zéro. La question utile est
   d'abord **ce qui est déjà couvert**.
