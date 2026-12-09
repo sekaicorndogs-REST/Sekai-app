@@ -56,8 +56,17 @@ Il contient le contexte métier durable. **À mettre à jour dès qu'une donnée
 
 - Corndogs coréens, Rue Neuve à Bruxelles (rue commerçante, très fort flux piéton)
 - **Un seul point de vente**, plus des events ponctuels.
-  ⚠️ **Rue de l'Enseignement était un SECOND restaurant, aujourd'hui FERMÉ** (gérant,
-  19/09/2026) : *« il n'était plus viable »*. C'est pourquoi un deuxième compte EasyOrder
+  ⚠️ **Rue de l'Enseignement était un SECOND restaurant, FERMÉ LE 13/12/2025** (date
+  donnée par le gérant le 09/12/2026) : *« il n'était plus viable »*. ⚠️ Ce fichier n'a
+  longtemps porté que « confirmé par le gérant le 19/09/2026 », qui était la date de la
+  **conversation**, pas de la fermeture.
+  🔴 **Et la structure est l'inverse de ce qu'on croyait : c'est CHERRY FOOD, reprise
+  EN PERTE en 2024 pour récupérer l'emplacement, qui exploite le restaurant restant**
+  (Rue de Malines 50). Monab portait Rue de l'Enseignement. C'est pourquoi la fiche
+  281.20 de Cherry Food 2025 ne porte que 890,51 € d'avantages de toute nature et
+  **aucune rémunération périodique** : une société en perte ne paie pas son dirigeant.
+  La rémunération des gérants venait de Monab jusqu'en 2026, puis a été **transférée
+  sur Cherry Food** (annulations rétroactives SD Worx datées du 25/11/2026). C'est pourquoi un deuxième compte EasyOrder
   porte ce nom. Il n'envoie donc plus de commandes, et **aucun chiffre de ce fichier ne le
   concerne** — CA, saisonnalité, charges et seuil de rentabilité ne portent que sur Rue
   Neuve. Ne pas chercher à réconcilier les deux comptes, et ne pas rouvrir le segment
