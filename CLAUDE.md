@@ -194,10 +194,23 @@ toutes deux à coût nul :
   reste hors de la masse salariale affichée.
 
   🔴 **La ligne « Cotisation sociale » de 600 € ne porte QUE les cotisations COURANTES.**
-  Les arriérés sont ailleurs, dans `finances_dettes` : Abdel chez **Acerta** (500 €/mois,
-  en recouvrement chez l'huissier Kantoor Brackeva) et Moha chez **Xerius** (374 €/mois).
-  Confirmé par le gérant le 04/11/2026. **Ne jamais fusionner ces trois lignes** : ce
+  Les arriérés sont ailleurs, dans `finances_dettes` : Abdel (500 €/mois, en sommation
+  chez l'huissier) et Moha (374 €/mois). **Ne jamais fusionner ces trois lignes** : ce
   serait compter les mêmes cotisations deux fois.
+
+  🔴 **CORRECTION DU 09/12/2026 — la caisse d'Abdel est XERIUS, pas Acerta.** Ce fichier
+  portait « Abdel chez Acerta » depuis le 04/11. **Trois documents indépendants disent
+  Xerius** : les fiches de paie SD Worx (champ *Caisse d'assurances sociales*), le mail
+  de dispense du 09/12 (`bruxelles@xerius.be`, affiliation **980215.371.87**) et le
+  décompte trimestriel Xerius du 12/10/2026. Le nom **Acerta n'apparaît dans aucun
+  document**. L'huissier se joint via `xerius@gdw.be` / 03 218 28 46 (Anvers).
+
+  **Montant réel au 12/10/2026 : 16 109,46 €** — 3 223,98 € de cotisations courantes
+  **plus 12 885,48 € « dû pour la sommation »**, mentionnés hors du total sur le décompte.
+  🔴 **Pourquoi la dette grossit, écrit par Xerius :** majorations de **3 % par trimestre**
+  sur l'impayé **+ 7 % au 1er janvier** si l'année n'est pas soldée, soit **~19 %/an**.
+  Sur ~13 000 € de principal cela fait **~2 500 €/an**, contre 6 000 €/an remboursés :
+  **l'avance réelle n'est que de ~3 500 €/an.**
 
 - **Charges totales 23 871 €**, seuil de rentabilité **856 €/jour** au 04/11/2026
   (voir plus haut). ⚠️ Chiffres qui bougent souvent : les revérifier en base.
