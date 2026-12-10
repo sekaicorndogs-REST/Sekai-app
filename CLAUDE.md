@@ -283,6 +283,9 @@ différents**. Au-delà du quota les cotisations passent au taux plein.
 - **Réseaux** : **@sekaicorndogs** — Instagram 9 940 abonnés, TikTok 5 600. 2 photos + 1 vidéo/semaine,
   sous-traité, c'est la totalité des 800 €/mois de marketing.
 - **Google : 423 avis, note 4,8** — le corndog le mieux noté à ce niveau d'avis.
+- **Téléphone du gérant (Abdel) : +32 493 42 35 97** — à utiliser pour remplir un
+  formulaire ou un contrat, pas à diffuser ailleurs. Mail de contact :
+  `sekaicorndogs@gmail.com`.
 - **Uber Eats** : commission de 35 %. ~50 €/jour effectivement reçus, déjà compris
   dans les 150 €/jour hors bornes.
 - 🔴 **AUCUNE ASSURANCE VOL** — confirmé par le gérant le 29/11/2026, en une phrase :
