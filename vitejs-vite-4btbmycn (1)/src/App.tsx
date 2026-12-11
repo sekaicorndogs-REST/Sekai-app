@@ -2617,6 +2617,13 @@ export default function App() {
 
   // Aperçu imprimable du contrat (signé ou non) pour la personne connectée
   function apercuMonContrat(u: any) {
+    // Le contrat n'existe pas tant que la fiche n'est pas complete : un contrat
+    // a trous est a refaire. Garde-fou a la source, en plus des boutons grises.
+    const quoi = ficheManquants(u);
+    if (quoi.length > 0) {
+      flash(`⚠️ Fiche incomplète (${quoi.length}) — le contrat n'est pas encore disponible`);
+      return;
+    }
     const full = u.nom ? `${u.prenom} ${u.nom}` : u.prenom;
     const age = ageDepuisNaissance(u.date_naissance || "");
     const html = genererContratHTML({
@@ -10585,7 +10592,10 @@ A travaillé sans être au planning — qui a été remplacé ?
               {!showSignature ? (
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                   {!estGerant && (
-                    <button onClick={() => apercuMonContrat(currentUser)} style={{ flex: "1 1 46%", background: "#faebd7", border: "none", color: "#3d1a0a", borderRadius: "10px", padding: "0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.88rem", cursor: "pointer" }}>Lire le contrat</button>
+                    <button onClick={() => apercuMonContrat(currentUser)} disabled={manquants.length > 0}
+                      style={{ flex: "1 1 46%", background: manquants.length > 0 ? "#f3e6d3" : "#faebd7", border: "none", color: manquants.length > 0 ? "#b89a78" : "#3d1a0a", borderRadius: "10px", padding: "0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.88rem", cursor: manquants.length > 0 ? "not-allowed" : "pointer" }}>
+                      {manquants.length > 0 ? "Contrat indisponible" : "Lire le contrat"}
+                    </button>
                   )}
                   <button onClick={() => { setSigTrace(null); setShowSignature(true); }} disabled={!estGerant && manquants.length > 0}
                     style={{ flex: "1 1 46%", background: (!estGerant && manquants.length > 0) ? "#f0d8b8" : "#e8213a", color: "#fff", border: "none", borderRadius: "10px", padding: "0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.88rem", fontWeight: "bold", cursor: (!estGerant && manquants.length > 0) ? "not-allowed" : "pointer" }}>
@@ -10825,7 +10835,10 @@ A travaillé sans être au planning — qui a été remplacé ?
                 )}
 
                 <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                  <button onClick={() => apercuMonContrat(u)} style={{ flex: "1 1 46%", background: "#faebd7", border: "none", color: "#3d1a0a", borderRadius: "8px", padding: "0.55rem", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Voir le contrat</button>
+                  <button onClick={() => apercuMonContrat(u)} disabled={manq.length > 0}
+                    style={{ flex: "1 1 46%", background: manq.length > 0 ? "#f3e6d3" : "#faebd7", border: "none", color: manq.length > 0 ? "#b89a78" : "#3d1a0a", borderRadius: "8px", padding: "0.55rem", fontSize: "0.8rem", cursor: manq.length > 0 ? "not-allowed" : "pointer", fontFamily: "'Poppins', sans-serif" }}>
+                    {manq.length > 0 ? "Contrat indisponible" : "Voir le contrat"}
+                  </button>
                   <button onClick={() => { setPage("paie"); setEditingPaieUser({ ...u }); loadUsers(); }} style={{ flex: "1 1 46%", background: "#faebd7", border: "none", color: "#e8213a", borderRadius: "8px", padding: "0.55rem", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Compléter à sa place</button>
                 </div>
               </div>
