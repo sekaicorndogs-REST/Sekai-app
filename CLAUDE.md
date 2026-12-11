@@ -2653,6 +2653,27 @@ partagent les mêmes heures** — c'est ce qui rend un doublon invisible dans le
 Si Ali ou Soufiane se connectait avec le compte supprimé, son mot de passe ne marche plus :
 à redonner depuis l'écran Comptes. **Signalé au gérant.**
 
+### 🟢 « Documents équipe » — un seul contrat par personne (11/12/2026)
+
+**Demande du gérant** : *« ne laisse que les contrats de 1 an »*, la liste étant devenue
+illisible. Elle portait **22 documents pour 14 personnes**, soit jusqu'à **trois contrats
+pour la même** (Ali en avait 3, Ayoub, Mehdi, Momo, Nadir, Naoufal et Zakaria 2 chacun),
+tous intitulés « Contrat (version numérisée) » sans date.
+
+🔴 **Pris au pied de la lettre, le filtre aurait VIDÉ la liste** : les 22 documents datent
+de **juillet, août et septembre 2026**, donc **tous d'AVANT la règle de l'an glissant**
+(10/12/2026). Aucun n'est un contrat d'un an. Le critère retenu est donc **le plus récent
+par personne**, qui est bien le contrat en cours.
+
+- Un seul contrat visible par personne, intitulé **« Contrat — Prénom »** avec **sa date**.
+- Les autres passent derrière **« Afficher les anciens contrats (n) »**, grisés.
+- Les documents qui ne sont pas des contrats restent listés normalement.
+
+🔴 **RIEN N'EST SUPPRIMÉ, et c'est volontaire** : un contrat de travail se conserve
+**5 ans après la fin de la relation** (prescription sociale belge), et la base n'a
+**aucune sauvegarde** (plan Supabase free). Un filtre d'affichage se défait, une
+suppression non. Ne pas « nettoyer » la table `documents` sans demande explicite.
+
 ### 🔴 LA SIGNATURE DANS L'APP N'A PAS DE VALEUR LÉGALE — tranché le 11/12/2026
 
 Vérification de droit belge : l'**art. 3bis de la loi du 3 juillet 1978** exige, pour un
