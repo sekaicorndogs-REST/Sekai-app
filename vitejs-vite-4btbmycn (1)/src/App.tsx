@@ -1667,6 +1667,9 @@ export default function App() {
   const [newPeriodeFin, setNewPeriodeFin] = useState("");
   const [documents, setDocuments] = useState<any[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
+  // Les anciens contrats sont REPLIÉS, jamais supprimés : un contrat de travail
+  // se garde 5 ans après la fin de la relation (prescription sociale belge).
+  const [showAnciensContrats, setShowAnciensContrats] = useState(false);
   const [showDocUpload, setShowDocUpload] = useState(false);
   const [docUploadEmploye, setDocUploadEmploye] = useState("");
   const [docUploadTitre, setDocUploadTitre] = useState("");
@@ -10718,20 +10721,60 @@ A travaillé sans être au planning — qui a été remplacé ?
           {(() => {
             const mesDocs = isAdmin ? documents : documents.filter(d => d.employe_nom === currentUser.prenom);
             if (!documentsLoading && mesDocs.length === 0) return <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "0.8rem" }}>Aucun document</div>;
-            return mesDocs.map(d => (
-              <div key={d.id} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.6rem 0", borderTop: "1px solid #f0d8b8" }}>
+
+            // 🔴 UN SEUL CONTRAT PAR PERSONNE À L'ÉCRAN — celui qui court.
+            // La liste portait jusqu'à trois contrats pour la même personne (les
+            // anciens, générés avant la règle de l'an glissant) et on ne s'y
+            // retrouvait plus. Les anciens sont REPLIÉS, pas supprimés.
+            const estContrat = (d: any) => /contrat/i.test(String(d.type_doc || "")) || /contrat/i.test(String(d.titre || ""));
+            const ts = (d: any) => new Date(d.created_at || 0).getTime();
+            const contrats = mesDocs.filter(estContrat).sort((a, b) => ts(b) - ts(a));
+            const autres = mesDocs.filter(d => !estContrat(d));
+            const vus = new Set<string>();
+            const enCours: any[] = [], anciens: any[] = [];
+            for (const d of contrats) {
+              const cle = String(d.employe_nom || "").toLowerCase();
+              if (vus.has(cle)) anciens.push(d); else { vus.add(cle); enCours.push(d); }
+            }
+            const dateFr = (d: any) => d.created_at ? new Date(d.created_at).toLocaleDateString("fr-BE") : "";
+
+            const ligne = (d: any, ancien = false) => (
+              <div key={d.id} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.6rem 0", borderTop: "1px solid #f0d8b8", opacity: ancien ? 0.6 : 1 }}>
                 <button onClick={() => handleOpenDocument(d)} style={{ flex: 1, background: "none", border: "none", textAlign: "left", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.6rem", padding: 0, fontFamily: "'Poppins', sans-serif" }}>
-                  <FileText size={20} color="#e8213a" />
+                  <FileText size={20} color={ancien ? "#c8a878" : "#e8213a"} />
                   <div>
-                    <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: "600" }}>{d.titre}</div>
-                    <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{isAdmin && <span>{d.employe_nom} · </span>}{d.taille ? Math.round(d.taille/1024) + " Ko" : "PDF"}</div>
+                    <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: "600" }}>{isAdmin && estContrat(d) ? `Contrat — ${d.employe_nom}` : d.titre}</div>
+                    <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{!isAdmin && estContrat(d) ? "" : (isAdmin && !estContrat(d) ? `${d.employe_nom} · ` : "")}{dateFr(d)}{d.taille ? " · " + Math.round(d.taille/1024) + " Ko" : ""}</div>
                   </div>
                 </button>
                 {isAdmin && (
                   <button onClick={() => handleDeleteDocument(d.id)} style={{ background: "none", color: "#c8a878", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
                 )}
               </div>
-            ));
+            );
+
+            return (
+              <>
+                {enCours.map(d => ligne(d))}
+                {autres.map(d => ligne(d))}
+                {anciens.length > 0 && (
+                  <>
+                    <button onClick={() => setShowAnciensContrats(v => !v)}
+                      style={{ width: "100%", marginTop: "0.6rem", background: "none", border: "1px dashed #f0d8b8", borderRadius: "8px", color: "#a07848", fontSize: "0.76rem", padding: "0.5rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>
+                      {showAnciensContrats ? "Masquer" : "Afficher"} les anciens contrats ({anciens.length})
+                    </button>
+                    {showAnciensContrats && (
+                      <>
+                        <div style={{ color: "#c8a878", fontSize: "0.7rem", padding: "0.5rem 0 0" }}>
+                          Remplacés par un contrat plus récent. Conservés : un contrat de travail se garde 5 ans après la fin de la relation.
+                        </div>
+                        {anciens.map(d => ligne(d, true))}
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            );
           })()}
 
           {/* Fiches de salaire */}
