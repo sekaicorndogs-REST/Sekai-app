@@ -2588,6 +2588,41 @@ déposer sans que personne le voie. L'écran prévient quand le jour porte déj�
 la clé anon peut la lire. **Signalé au gérant avant de coder**, il a répondu que ce
 n'est pas sensible. À inclure dans le chantier RLS comme les autres.
 
+### 🟢 Fiche employé, contrat d'un an et signature numérique — 10-11/12/2026
+
+**Demandé par le gérant, livré et en production.**
+
+| Écran | Qui | Quoi |
+|---|---|---|
+| Profil → **Ma fiche employé** | tout le monde | nom, naissance, adresse, registre national, IBAN, téléphone, état civil |
+| Profil → **Mon contrat** | employé | lit, signe au doigt, le contrat signé part dans ses documents |
+| Profil → **Ma signature** | gérant | dépose sa signature **une seule fois** |
+| Profil → **Dossiers du personnel** | admin | qui n'a pas fini sa fiche, qui n'a pas signé |
+
+🔴 **Le contrat étudiant court UN AN GLISSANT, plus l'année civile.** `periodeContrat()`
+part de `users.contrat_debut` et finit la veille du même jour un an après (vérifié sur
+les bissextiles). Avant, un contrat signé en décembre expirait trois semaines plus tard.
+
+🔴 **L'employé ne peut toucher NI son rôle, NI son type de contrat, NI son taux horaire** —
+ce sont des décisions de l'employeur, elles restent dans l'écran Paie.
+🔴 **L'âge est RECALCULÉ depuis la date de naissance, jamais saisi** : il pilote le facteur
+d'âge du barème CP302, donc une saisie libre fausserait la paie.
+🔴 **Signer est bloqué tant que la fiche est incomplète** : un contrat à trous est à refaire.
+
+Nouvelles colonnes `users` : `signature_png` (data URI), `signature_le`, `contrat_debut`,
+`contrat_fin`. La signature du gérant est lue sur le compte `superadmin` et reprise
+automatiquement sur tous les contrats. Mention **eIDAS** (Règlement UE 910/2014) imprimée
+sous la signature. Une case sans image reste imprimable pour une signature à la main.
+
+🔴 **RÉSERVE DE SÉCURITÉ, à traiter AVANT le hachage des mots de passe.** `signature_png`
+vit dans `users`, une des 48 tables sans RLS. **Une signature scannée lisible par la clé
+anon est plus grave qu'un mot de passe** : elle permet de signer des documents à la place
+de quelqu'un. C'est désormais le point le plus sensible de l'installation.
+
+⚠️ **Rien n'a pu être vérifié visuellement** : le proxy Claude bloque Supabase, l'app
+s'arrête sur « Impossible de se connecter » dans le navigateur de test. Seuls le build et
+le calcul des dates ont été contrôlés. **Faire confirmer l'écran par le gérant.**
+
 ## ⚠️ Décisions déjà prises — À LIRE AVANT TOUTE ANALYSE
 
 Le travail des sessions précédentes est stocké en base, **pas dans la conversation**.
