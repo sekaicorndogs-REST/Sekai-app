@@ -1449,19 +1449,41 @@ ${employe?.iban ? `<div class="pay"><strong>FORMULE DE PAIEMENT</strong><br>${fm
   return html;
 }
 // Génère le contrat (version numérisée) rempli avec les infos de l'employé
-function genererContratHTML(d: { full: string; dob: string; adr: string; nrn: string; type: string; minor: boolean }) {
-  const anContrat = new Date().getFullYear(); // période couverte : année civile en cours
+// Période d'un contrat étudiant : UN AN GLISSANT à partir du début, pas l'année
+// civile. Un contrat signé en décembre ne doit pas expirer trois semaines plus tard.
+function periodeContrat(debutISO?: string | null) {
+  const d = debutISO ? new Date(debutISO + "T00:00:00") : new Date();
+  const debut = isNaN(d.getTime()) ? new Date() : d;
+  const fin = new Date(debut);
+  fin.setFullYear(fin.getFullYear() + 1);
+  fin.setDate(fin.getDate() - 1); // la veille, pour couvrir exactement 12 mois
+  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  const fr = (x: Date) => x.toLocaleDateString("fr-BE", { day: "2-digit", month: "long", year: "numeric" });
+  return { debutISO: iso(debut), finISO: iso(fin), debutFr: fr(debut), finFr: fr(fin) };
+}
+
+function genererContratHTML(d: { full: string; dob: string; adr: string; nrn: string; type: string; minor: boolean; debut?: string | null; sigEmployeur?: string | null; sigEmploye?: string | null; signeLe?: string | null }) {
+  const per = periodeContrat(d.debut);
+  const anContrat = new Date().getFullYear(); // conservé pour l'accord-cadre flexi
   const CSS = `<style>body{font-family:Georgia,'Times New Roman',serif;max-width:800px;margin:0 auto;padding:24px;color:#1a1a1a;line-height:1.5;background:#fff}h1{font-size:20px;letter-spacing:.5px;margin-bottom:2px}.sub{font-size:12px;color:#555;font-style:italic;margin-bottom:18px}h2{font-size:14px;margin:16px 0 4px;border-bottom:1px solid #ddd;padding-bottom:2px}p{margin:6px 0;font-size:13.5px}.parties{background:#f7f7f5;border:1px solid #e5e5e0;border-radius:8px;padding:12px 14px;font-size:13.5px}.sign{margin-top:26px;display:flex;justify-content:space-between;gap:20px;font-size:13px}.sign div{flex:1;border:1px solid #bbb;border-radius:6px;padding:10px;min-height:70px}.foot{margin-top:22px;font-size:11px;color:#777;border-top:1px solid #ddd;padding-top:8px}.badge{display:inline-block;background:#e8213a;color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;font-family:sans-serif;margin-bottom:10px}</style>`;
   const parties = (role: string) => `<div class="parties"><p><b>ENTRE LES SOUSSIGNÉS :</b></p><p>CHERRY FOOD, dont le siège social est établi Rue de Malines 50, 1000 Bruxelles, Belgique, immatriculée à la BCE sous le numéro BE 0641.660.146, ici représentée par Abdelmajid Taouil Gharbaoui, en sa qualité de gérant, ci-après dénommée « l'employeur »,</p><p><b>ET</b></p><p>${d.full}, né(e) le ${d.dob || "—"}, domicilié(e) ${d.adr || "—"}, numéro de registre national ${d.nrn || "—"}, ci-après dénommé(e) « ${role} ».</p></div>`;
-  const sign = (label: string) => `<div class="sign"><div><b>Pour l'employeur</b><br>Abdelmajid Taouil Gharbaoui</div><div><b>${label}</b><br>${d.full}</div></div>`;
-  const foot = `<div class="foot">Fait en deux exemplaires — CHERRY FOOD SRL · BE 0641.660.146 · CP 302. Contrat généré depuis l'application.</div>`;
+  // Une case de signature affiche l'image quand elle existe, sinon elle reste
+  // vide pour une signature à la main — le contrat doit rester imprimable tel quel.
+  const img = (src?: string | null) => src
+    ? `<img src="${src}" alt="" style="display:block;max-height:52px;max-width:100%;margin:4px 0">`
+    : `<div style="height:52px"></div>`;
+  const sign = (label: string) => `<div class="sign"><div><b>Pour l'employeur</b>${img(d.sigEmployeur)}Abdelmajid Taouil Gharbaoui<div style="font-size:10px;color:#777">Gérant</div></div><div><b>${label}</b>${img(d.sigEmploye)}${d.full}${d.signeLe ? `<div style="font-size:10px;color:#777">Signé le ${d.signeLe}</div>` : `<div style="font-size:10px;color:#777">Lu et approuvé — date et signature</div>`}</div></div>`;
+  const mentionSig = d.sigEmploye
+    ? `<div class="foot" style="border:none;padding-top:4px">Signature électronique apposée par l'étudiant(e) depuis son compte personnel de l'application Sekaï${d.signeLe ? ` le ${d.signeLe}` : ""}. Conformément au Règlement (UE) n° 910/2014 (eIDAS), une signature électronique ne peut être privée d'effet juridique au seul motif qu'elle est électronique.</div>`
+    : "";
+  const foot = `${mentionSig}<div class="foot">Fait en deux exemplaires — CHERRY FOOD SRL · BE 0641.660.146 · CP 302. Contrat généré depuis l'application.</div>`;
   if (d.type === "flexi") {
     return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${CSS}</head><body><div class="badge">Version numérisée</div><h1>ACCORD-CADRE FLEXI-JOB</h1><div class="sub">(Loi-programme du 26 décembre 2015 et dispositions relatives aux flexi-jobs)</div>${parties("le/la flexi-jobiste")}<h2>Article 1 — Objet</h2><p>Le présent accord-cadre régit la relation de travail dans le cadre du statut de flexi-job entre l'employeur et le/la flexi-jobiste, conformément à la réglementation applicable au secteur de l'horeca (CP 302). Il constitue le cadre général au sein duquel des contrats de travail flexi-job spécifiques seront conclus, précisant à chaque fois les jours, horaires et fonctions concernés.</p><h2>Article 2 — Déclaration du flexi-jobiste</h2><p>Le/la flexi-jobiste déclare remplir les conditions légales d'éligibilité au statut de flexi-job à la date de signature, et s'engage à informer immédiatement l'employeur de tout changement de situation. L'éligibilité fait l'objet d'une vérification automatique par l'ONSS lors de chaque déclaration Dimona FLX.</p><h2>Article 3 — Durée</h2><p>Le présent accord-cadre est conclu pour une durée indéterminée et peut être résilié à tout moment par l'une ou l'autre des parties, sans délai de préavis ni indemnité, sous réserve du respect des flexi-contrats en cours.</p><h2>Article 4 — Fonction et lieu de travail</h2><p>Le/la flexi-jobiste est occupé(e) en qualité d'équipier(ère) de vente / préparation (stand alimentaire) au stand Sekaï Corndogs.</p><h2>Article 5 — Flexi-salaire</h2><p>Le/la flexi-jobiste perçoit un flexi-salaire horaire brut de 15,00 € (flexi-pécule de vacances de 7,67 % inclus), supérieur au minimum sectoriel horeca (12,78 €/h) et inférieur au plafond sectoriel (21,00 €/h). Ce salaire n'est soumis ni aux cotisations sociales ordinaires ni au précompte professionnel, dans les limites du plafond annuel flexi (18.000 € en 2026).</p><h2>Article 6 — Commission paritaire</h2><p>Le présent contrat relève de la Commission paritaire de l'industrie hôtelière (CP 302).</p><h2>Article 7 — Déclaration Dimona</h2><p>L'employeur effectue une déclaration Dimona FLX préalablement à chaque prestation et enregistre électroniquement les heures prestées.</p>${sign("Le/la flexi-jobiste")}${foot}</body></html>`;
   }
   const art4 = d.minor
     ? `Les horaires sont établis selon les besoins du stand et communiqués à l'avance. L'étudiant(e) étant mineur(e) d'âge, l'employeur veille au strict respect de la réglementation applicable au travail des jeunes travailleurs (interdiction du travail de nuit entre 20h et 6h sauf dérogation légale, durée maximale de prestation réduite, temps de repos obligatoires).`
     : `Les horaires sont établis selon les besoins du stand et communiqués à l'avance à l'étudiant(e), dans le respect des limites légales applicables (maximum 8h/jour, 38h/semaine sauf dérogation).`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${CSS}</head><body><div class="badge">Version numérisée</div><h1>CONTRAT D'OCCUPATION D'ÉTUDIANT</h1><div class="sub">(Loi du 3 juillet 1978 relative aux contrats de travail, Titre VII)</div>${parties("l'étudiant(e)")}<h2>Article 1 — Engagement et durée</h2><p>L'employeur engage l'étudiant(e), qui accepte, en qualité d'équipier(ère) de vente / préparation (stand alimentaire). Le présent contrat est conclu à durée déterminée, pour la période du 1er janvier ${anContrat} au 31 décembre ${anContrat} inclus.</p><h2>Article 2 — Rémunération</h2><p>L'étudiant(e) percevra une rémunération horaire brute de 15,00 € (quinze euros), sous déduction de la cotisation de solidarité (le cas échéant, si le quota de 600 heures/an est dépassé).</p><h2>Article 3 — Lieu de travail</h2><p>Stand Sekaï Corndogs.</p><h2>Article 4 — Horaire de travail</h2><p>${art4}</p><h2>Article 5 — Quota d'heures</h2><p>Il appartient à l'étudiant(e) de vérifier son solde d'heures restant dans le contingent annuel de 600 heures sous cotisation de solidarité réduite, notamment via student@work.belgium.be.</p><h2>Article 6 — Commission paritaire</h2><p>Le présent contrat relève de la Commission paritaire de l'industrie hôtelière (CP 302).</p><h2>Article 7 — Obligations des parties</h2><p>L'étudiant(e) s'engage à exécuter son travail avec soin et à respecter les règles d'hygiène alimentaire. L'employeur s'engage à assurer des conditions conformes à la législation et à effectuer la déclaration Dimona préalablement à l'entrée en service.</p>${sign("L'étudiant(e)")}${foot}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${CSS}</head><body><div class="badge">Version numérisée</div><h1>CONTRAT D'OCCUPATION D'ÉTUDIANT</h1><div class="sub">(Loi du 3 juillet 1978 relative aux contrats de travail, Titre VII)</div>${parties("l'étudiant(e)")}<h2>Article 1 — Engagement et durée</h2><p>L'employeur engage l'étudiant(e), qui accepte, en qualité d'équipier(ère) de vente / préparation (stand alimentaire). Le présent contrat est conclu à durée déterminée, pour une durée d'un an, soit du ${per.debutFr} au ${per.finFr} inclus.</p><h2>Article 2 — Rémunération</h2><p>L'étudiant(e) percevra une rémunération horaire brute de 15,00 € (quinze euros), sous déduction de la cotisation de solidarité (le cas échéant, si le quota de 600 heures/an est dépassé).</p><h2>Article 3 — Lieu de travail</h2><p>Stand Sekaï Corndogs.</p><h2>Article 4 — Horaire de travail</h2><p>${art4}</p><h2>Article 5 — Quota d'heures</h2><p>Il appartient à l'étudiant(e) de vérifier son solde d'heures restant dans le contingent annuel de 600 heures sous cotisation de solidarité réduite, notamment via student@work.belgium.be.</p><h2>Article 6 — Commission paritaire</h2><p>Le présent contrat relève de la Commission paritaire de l'industrie hôtelière (CP 302).</p><h2>Article 7 — Obligations des parties</h2><p>L'étudiant(e) s'engage à exécuter son travail avec soin et à respecter les règles d'hygiène alimentaire. L'employeur s'engage à assurer des conditions conformes à la législation et à effectuer la déclaration Dimona préalablement à l'entrée en service.</p>${sign("L'étudiant(e)")}${foot}</body></html>`;
 }
 function genererPDFComptable(fiches, periode, dateDoc?: string) {
   const totalBrut = fiches.reduce((s,f) => s + Number(f.salaire_brut||0), 0);
@@ -1507,6 +1529,60 @@ Charges patronales: <strong>${fmt(totalCharges)} EUR</strong><br>
 <div style="margin-top:18px;font-size:8.5px;color:#777;border-top:1px solid #ccc;padding-top:6px">Document établi le ${dateDocument2} par CHERRY FOOD SRL — BE0641.660.146 — Pour transmission au bureau comptable.</div>
 </body></html>`;
   return html;
+}
+
+// Pavé de signature : on dessine au doigt ou à la souris, on récupère un PNG.
+// Le canvas est en haute densité (DPR) sinon le trait est baveux sur téléphone.
+function PavSignature({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const dessine = useRef(false);
+  const vide = useRef(true);
+
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const r = c.getBoundingClientRect();
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    const x = c.getContext("2d"); if (!x) return;
+    x.scale(dpr, dpr);
+    x.lineWidth = 2.2; x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = "#101418";
+  }, []);
+
+  function pos(e: any) {
+    const r = (ref.current as HTMLCanvasElement).getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function down(e: any) {
+    e.preventDefault();
+    (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+    const x = ref.current?.getContext("2d"); if (!x) return;
+    const p = pos(e); x.beginPath(); x.moveTo(p.x, p.y); dessine.current = true;
+  }
+  function move(e: any) {
+    if (!dessine.current) return;
+    e.preventDefault();
+    const x = ref.current?.getContext("2d"); if (!x) return;
+    const p = pos(e); x.lineTo(p.x, p.y); x.stroke(); vide.current = false;
+  }
+  function up() {
+    if (!dessine.current) return;
+    dessine.current = false;
+    onChange(vide.current ? null : (ref.current as HTMLCanvasElement).toDataURL("image/png"));
+  }
+  function effacer() {
+    const c = ref.current; const x = c?.getContext("2d");
+    if (c && x) x.clearRect(0, 0, c.width, c.height);
+    vide.current = true; onChange(null);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+      <canvas ref={ref}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
+        style={{ width: "100%", height: "150px", background: "#fff", border: "1.5px dashed #c8a878", borderRadius: "12px", touchAction: "none", cursor: "crosshair" }} />
+      <button onClick={effacer} style={{ alignSelf: "flex-start", background: "none", border: "none", color: "#a07848", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", textDecoration: "underline", padding: 0 }}>Effacer</button>
+    </div>
+  );
 }
 
 export default function App() {
@@ -1675,6 +1751,9 @@ export default function App() {
   const [showMaFiche, setShowMaFiche] = useState(false);
   const [maFiche, setMaFiche] = useState<any>(null);
   const [maFicheSaving, setMaFicheSaving] = useState(false);
+  const [showSignature, setShowSignature] = useState(false);
+  const [sigTrace, setSigTrace] = useState<string | null>(null);
+  const [sigSaving, setSigSaving] = useState(false);
   const [cotisPeriodeType, setCotisPeriodeType] = useState<"mois"|"trimestre">("mois");
   const [cotisMois, setCotisMois] = useState(getCurrentMois());
   // Finances
@@ -2160,6 +2239,18 @@ export default function App() {
     try { const u = await fetchAllUsers(); setAllUsers(u); } catch { flash("❌ Erreur chargement comptes"); }
   }
 
+  // Un employé a besoin de la signature du gérant pour voir son contrat complet,
+  // mais pas de la liste des comptes : on ne demande que ce champ-là.
+  const [sigGerantSeule, setSigGerantSeule] = useState<string | null>(null);
+  async function loadSignatureGerant() {
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/users?select=signature_png&role=eq.superadmin&limit=1`, { headers: HEADERS });
+      if (!r.ok) return;
+      const j = await r.json();
+      setSigGerantSeule(j?.[0]?.signature_png || null);
+    } catch { /* sans signature le contrat sort avec une case vide, c'est acceptable */ }
+  }
+
   // ── Documents handlers ──
   async function loadVentes() {
     // La saisonnalité d'abord et seule : 12 lignes, mais c'est elle qui donne le CA
@@ -2481,11 +2572,63 @@ export default function App() {
       const anciens = existants.filter((doc: any) => doc.employe_nom === prenom && doc.type_doc === "contrat_num");
       for (const a of anciens) await deleteDocument(a.id);
       // Génère le nouveau
-      const html = genererContratHTML({ full, dob: u.date_naissance || "", adr: u.adresse_employe || "", nrn: u.nrn || "", type: u.type_contrat || "etudiant", minor: age != null && age < 18 });
+      const html = genererContratHTML({
+        full, dob: u.date_naissance || "", adr: u.adresse_employe || "", nrn: u.nrn || "",
+        type: u.type_contrat || "etudiant", minor: age != null && age < 18,
+        debut: u.contrat_debut || null,
+        sigEmployeur: signatureGerant, sigEmploye: u.signature_png || null,
+        signeLe: u.signature_le ? new Date(u.signature_le).toLocaleDateString("fr-BE") : null,
+      });
       const b64 = btoa(unescape(encodeURIComponent(html)));
       await createDocument({ employe_nom: prenom, titre: "Contrat (version numérisée)", type_doc: "contrat_num", fichier: b64, mime: "text/html", taille: html.length, created_by: currentUser?.prenom });
       flash("✅ Contrat généré pour " + prenom);
     } catch { flash("❌ Erreur génération contrat"); }
+  }
+
+  // Signature du gérant : prise sur le compte superadmin, donc elle se pose une
+  // seule fois et sert ensuite sur tous les contrats.
+  const signatureGerant = useMemo(
+    () => (allUsers || []).find((u: any) => u.role === "superadmin")?.signature_png || sigGerantSeule || null,
+    [allUsers, sigGerantSeule]
+  );
+
+  // ── SIGNATURE DE L'EMPLOYÉ ────────────────────────────────────────────────
+  async function handleSignerContrat() {
+    if (!currentUser || !sigTrace) { flash("⚠️ Signe dans le cadre avant de valider"); return; }
+    const manquants = ficheManquants(currentUser);
+    // Signer un contrat dont l'identité est incomplète produirait un document
+    // inutilisable : on bloque plutôt que de générer un contrat à trous.
+    if (manquants.length) { flash("⚠️ Complète d'abord ta fiche employé"); return; }
+    setSigSaving(true);
+    try {
+      const debut = currentUser.contrat_debut || new Date().toISOString().slice(0, 10);
+      const per = periodeContrat(debut);
+      const patch = { signature_png: sigTrace, signature_le: new Date().toISOString(), contrat_debut: per.debutISO, contrat_fin: per.finISO };
+      await updateUser(currentUser.id, patch);
+      const maj = { ...currentUser, ...patch };
+      setCurrentUser(maj);
+      try { localStorage.setItem("sekai_user", JSON.stringify(maj)); } catch {}
+      await handleGenererContratEmploye(maj);
+      setSigTrace(null); setShowSignature(false);
+      flash("✅ Contrat signé — il est dans tes documents");
+    } catch { flash("❌ Erreur à la signature"); }
+    finally { setSigSaving(false); }
+  }
+
+  // Aperçu imprimable du contrat (signé ou non) pour la personne connectée
+  function apercuMonContrat(u: any) {
+    const full = u.nom ? `${u.prenom} ${u.nom}` : u.prenom;
+    const age = ageDepuisNaissance(u.date_naissance || "");
+    const html = genererContratHTML({
+      full, dob: u.date_naissance || "", adr: u.adresse_employe || "", nrn: u.nrn || "",
+      type: u.type_contrat || "etudiant", minor: age != null && age < 18,
+      debut: u.contrat_debut || null,
+      sigEmployeur: signatureGerant, sigEmploye: u.signature_png || null,
+      signeLe: u.signature_le ? new Date(u.signature_le).toLocaleDateString("fr-BE") : null,
+    });
+    const w = window.open("", "_blank");
+    if (!w) { flash("⚠️ Autorise les fenêtres pop-up pour voir le contrat"); return; }
+    w.document.write(html); w.document.close();
   }
 
   async function loadFinances() {
@@ -4221,7 +4364,7 @@ export default function App() {
         { id: "paie", label: "Paie", icon: "paie", adminOnly: true },
         { id: "profil", label: "Profil", icon: "profil", adminOnly: false }
       ].filter(tab => !tab.adminOnly || isAdmin).map(tab => (
-        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
+        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
           <span style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             {tab.icon === "stock" && <Package size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "horaires" && <Calendar size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
@@ -10405,6 +10548,79 @@ A travaillé sans être au planning — qui a été remplacé ?
             </div>
           );
         })()}
+        {/* ── MON CONTRAT ── signature numérique par l'employé */}
+        {(() => {
+          const manquants = ficheManquants(currentUser);
+          const signe = !!currentUser?.signature_png;
+          const per = periodeContrat(currentUser?.contrat_debut || null);
+          const estGerant = currentUser?.role === "superadmin";
+          return (
+            <div style={{ background: signe ? "#f3fbf4" : "#fff", border: `1px solid ${signe ? "#bfe3c5" : "#efe0c9"}`, borderRadius: "14px", padding: "1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+              <div style={{ color: signe ? "#2e7d32" : "#e8213a", fontSize: "0.9rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "6px" }}>
+                <FileText size={15} /> {estGerant ? "Ma signature" : "Mon contrat"}
+              </div>
+
+              {estGerant ? (
+                <div style={{ color: "#a07848", fontSize: "0.78rem", lineHeight: 1.45 }}>
+                  Ta signature est apposée automatiquement sur les contrats de l'équipe. Tu ne la déposes qu'une seule fois.
+                  {signe && <> Déposée le {new Date(currentUser.signature_le).toLocaleDateString("fr-BE")}.</>}
+                </div>
+              ) : signe ? (
+                <div style={{ color: "#2e7d32", fontSize: "0.82rem", lineHeight: 1.5 }}>
+                  ✓ Signé le {new Date(currentUser.signature_le).toLocaleDateString("fr-BE")}<br />
+                  <span style={{ color: "#a07848" }}>Contrat d'un an, du {per.debutFr} au {per.finFr}.</span>
+                </div>
+              ) : (
+                <div style={{ color: "#a07848", fontSize: "0.78rem", lineHeight: 1.45 }}>
+                  Ton contrat d'occupation d'étudiant est prêt. Lis-le, signe dans le cadre, et il sera enregistré dans tes documents. Durée : un an.
+                </div>
+              )}
+
+              {manquants.length > 0 && !estGerant && (
+                <div style={{ background: "#fffbe6", border: "1px solid #fde68a", borderRadius: "10px", padding: "0.6rem 0.75rem", color: "#b45309", fontSize: "0.78rem" }}>
+                  Complète d'abord ta fiche employé ({manquants.length} information{manquants.length > 1 ? "s" : ""} manquante{manquants.length > 1 ? "s" : ""}) — sans elle le contrat sortirait incomplet.
+                </div>
+              )}
+
+              {!showSignature ? (
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                  {!estGerant && (
+                    <button onClick={() => apercuMonContrat(currentUser)} style={{ flex: "1 1 46%", background: "#faebd7", border: "none", color: "#3d1a0a", borderRadius: "10px", padding: "0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.88rem", cursor: "pointer" }}>Lire le contrat</button>
+                  )}
+                  <button onClick={() => { setSigTrace(null); setShowSignature(true); }} disabled={!estGerant && manquants.length > 0}
+                    style={{ flex: "1 1 46%", background: (!estGerant && manquants.length > 0) ? "#f0d8b8" : "#e8213a", color: "#fff", border: "none", borderRadius: "10px", padding: "0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.88rem", fontWeight: "bold", cursor: (!estGerant && manquants.length > 0) ? "not-allowed" : "pointer" }}>
+                    {signe ? "Re-signer" : estGerant ? "Déposer ma signature" : "Signer"}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div style={{ color: "#a07848", fontSize: "0.78rem" }}>Signe avec ton doigt dans le cadre :</div>
+                  <PavSignature onChange={setSigTrace} />
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <button onClick={estGerant ? async () => {
+                      if (!sigTrace) { flash("⚠️ Signe dans le cadre avant de valider"); return; }
+                      setSigSaving(true);
+                      try {
+                        const patch = { signature_png: sigTrace, signature_le: new Date().toISOString() };
+                        await updateUser(currentUser.id, patch);
+                        const maj = { ...currentUser, ...patch };
+                        setCurrentUser(maj);
+                        try { localStorage.setItem("sekai_user", JSON.stringify(maj)); } catch {}
+                        loadUsers(); setSigTrace(null); setShowSignature(false);
+                        flash("✅ Signature enregistrée");
+                      } catch { flash("❌ Erreur"); } finally { setSigSaving(false); }
+                    } : handleSignerContrat} disabled={sigSaving || !sigTrace}
+                      style={{ ...btnPrimary, flex: 1, opacity: (sigSaving || !sigTrace) ? 0.5 : 1 }}>
+                      {sigSaving ? "Enregistrement..." : estGerant ? "Enregistrer ma signature" : "Je signe ce contrat"}
+                    </button>
+                    <button onClick={() => { setShowSignature(false); setSigTrace(null); }} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+                  </div>
+                  {!estGerant && <div style={{ color: "#c8a878", fontSize: "0.72rem", lineHeight: 1.4 }}>En signant, tu déclares avoir lu et accepté le contrat. Ta signature et la date sont enregistrées.</div>}
+                </>
+              )}
+            </div>
+          );
+        })()}
         {!showChangePwd ? (
           <button onClick={() => setShowChangePwd(true)} style={{ background: "#fff", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
             <Lock size={17} color="#e8213a" /> Changer mon mot de passe
@@ -10431,6 +10647,20 @@ A travaillé sans être au planning — qui a été remplacé ?
             </div>
           </div>
         )}
+        {isAdmin && (() => {
+          const aTraiter = (allUsers || []).filter((u: any) => u.role !== "tablette" && (ficheManquants(u).length > 0 || !u.signature_png)).length;
+          return (
+            <button onClick={() => { setPage("dossiers"); loadUsers(); }} style={{ background: aTraiter ? "#fffbe6" : "#fff", border: `1px solid ${aTraiter ? "#fde68a" : "#efe0c9"}`, color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
+              <ListChecks size={17} color={aTraiter ? "#b45309" : "#e8213a"} />
+              <span style={{ flex: 1 }}>
+                Dossiers du personnel
+                <div style={{ fontSize: "0.76rem", color: aTraiter ? "#b45309" : "#a07848", marginTop: "2px", fontWeight: aTraiter ? 600 : 400 }}>
+                  {allUsers.length === 0 ? "Chargement..." : aTraiter === 0 ? "Tout est complet ✓" : `${aTraiter} dossier${aTraiter > 1 ? "s" : ""} à compléter`}
+                </div>
+              </span>
+            </button>
+          );
+        })()}
         {isAdmin && (
           <button onClick={() => { setPage("comptes"); loadUsers(); }} style={{ background: "#fff", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
             <Users size={17} color="#e8213a" /> Gestion des comptes
@@ -10528,6 +10758,88 @@ A travaillé sans être au planning — qui a été remplacé ?
   );
 
   // ── COMPTES ────────────────────────────────────────────────
+  // ── DOSSIERS DU PERSONNEL (admin) ───────────────────────────────────────
+  // Qui n'a pas fini sa fiche, qui n'a pas signé. Trié par ce qui reste à faire.
+  if (page === "dossiers" && isAdmin) {
+    const LIB: Record<string, string> = { nom: "Nom", date_naissance: "Naissance", adresse_employe: "Adresse", nrn: "Registre national", iban: "IBAN", etat_civil: "État civil" };
+    const gens = (allUsers || []).filter((u: any) => u.role !== "tablette");
+    const rang = (u: any) => (ficheManquants(u).length > 0 ? 0 : !u.signature_png ? 1 : 2);
+    const tries = [...gens].sort((a, b) => rang(a) - rang(b) || String(a.prenom).localeCompare(String(b.prenom)));
+    const nbIncomplets = gens.filter((u: any) => ficheManquants(u).length > 0).length;
+    const nbNonSignes = gens.filter((u: any) => ficheManquants(u).length === 0 && !u.signature_png).length;
+    return (
+      <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "5rem" }}>
+        {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
+        <div style={{ background: "#e8213a", padding: "1.2rem", display: "flex", alignItems: "center", gap: "10px" }}>
+          <button onClick={() => setPage("profil")} style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex" }}><ArrowLeft size={19} color="#fff" /></button>
+          <h1 style={{ color: "#ffffff", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><ListChecks size={19} /> Dossiers du personnel</h1>
+        </div>
+
+        <div style={{ padding: "1.2rem", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+          <div style={{ display: "flex", gap: "0.6rem" }}>
+            <div style={{ flex: 1, background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.8rem", textAlign: "center" }}>
+              <div style={{ fontSize: "1.4rem", fontWeight: "bold", color: nbIncomplets ? "#b45309" : "#2e7d32" }}>{nbIncomplets}</div>
+              <div style={{ fontSize: "0.72rem", color: "#a07848" }}>fiche{nbIncomplets > 1 ? "s" : ""} incomplète{nbIncomplets > 1 ? "s" : ""}</div>
+            </div>
+            <div style={{ flex: 1, background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.8rem", textAlign: "center" }}>
+              <div style={{ fontSize: "1.4rem", fontWeight: "bold", color: nbNonSignes ? "#b45309" : "#2e7d32" }}>{nbNonSignes}</div>
+              <div style={{ fontSize: "0.72rem", color: "#a07848" }}>contrat{nbNonSignes > 1 ? "s" : ""} à signer</div>
+            </div>
+          </div>
+
+          {!signatureGerant && (
+            <div style={{ background: "#fffbe6", border: "1px solid #fde68a", borderRadius: "12px", padding: "0.8rem", color: "#b45309", fontSize: "0.8rem", lineHeight: 1.45 }}>
+              ⚠️ Ta signature de gérant n'est pas encore déposée. Tant qu'elle manque, les contrats sortent avec une case employeur vide. Profil → Ma signature.
+            </div>
+          )}
+
+          {gens.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Chargement...</div>}
+
+          {tries.map((u: any) => {
+            const manq = ficheManquants(u);
+            const signe = !!u.signature_png;
+            const ok = manq.length === 0 && signe;
+            const per = periodeContrat(u.contrat_debut || null);
+            return (
+              <div key={u.id} style={{ background: "#fff8f0", border: `1.5px solid ${ok ? "#bfe3c5" : manq.length ? "#fde68a" : "#f0d8b8"}`, borderRadius: "12px", padding: "0.9rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: manq.length || !signe ? "0.5rem" : 0 }}>
+                  <div style={{ flex: 1, fontWeight: "bold", color: "#3d1a0a", fontSize: "0.95rem" }}>
+                    {u.prenom}{u.nom ? ` ${u.nom}` : ""}
+                    <span style={{ fontWeight: 400, color: "#a07848", fontSize: "0.75rem" }}> · {u.type_contrat === "flexi" ? "flexi" : u.type_contrat === "cdi" ? "CDI" : "étudiant"}</span>
+                  </div>
+                  <div style={{ fontSize: "0.75rem", fontWeight: 600, color: ok ? "#2e7d32" : "#b45309" }}>{ok ? "✓ complet" : manq.length ? "fiche" : "à signer"}</div>
+                </div>
+
+                {manq.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem", marginBottom: "0.5rem" }}>
+                    {manq.map(k => <span key={k} style={{ background: "#fffbe6", border: "1px solid #fde68a", color: "#b45309", borderRadius: "20px", padding: "0.15rem 0.6rem", fontSize: "0.72rem" }}>{LIB[k] || k}</span>)}
+                  </div>
+                )}
+
+                {manq.length === 0 && (
+                  <div style={{ color: signe ? "#2e7d32" : "#b45309", fontSize: "0.78rem", marginBottom: "0.5rem" }}>
+                    {signe
+                      ? <>Signé le {new Date(u.signature_le).toLocaleDateString("fr-BE")} · contrat du {per.debutFr} au {per.finFr}</>
+                      : <>Fiche complète — en attente de sa signature</>}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                  <button onClick={() => apercuMonContrat(u)} style={{ flex: "1 1 46%", background: "#faebd7", border: "none", color: "#3d1a0a", borderRadius: "8px", padding: "0.55rem", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Voir le contrat</button>
+                  <button onClick={() => { setPage("paie"); setEditingPaieUser({ ...u }); loadUsers(); }} style={{ flex: "1 1 46%", background: "#faebd7", border: "none", color: "#e8213a", borderRadius: "8px", padding: "0.55rem", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Compléter à sa place</button>
+                </div>
+              </div>
+            );
+          })}
+
+          <div style={{ color: "#c8a878", fontSize: "0.74rem", lineHeight: 1.5, padding: "0 0.2rem" }}>
+            Chacun remplit sa fiche et signe depuis son propre compte, dans Profil. « Compléter à sa place » n'est là que pour dépanner.
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (page === "comptes" && isAdmin) return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "5rem" }}>
       {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
