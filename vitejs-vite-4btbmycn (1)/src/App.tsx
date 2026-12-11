@@ -1671,6 +1671,10 @@ export default function App() {
   const [editingFicheDebut, setEditingFicheDebut] = useState("");
   const [editingFicheFin, setEditingFicheFin] = useState("");
   const [editingPaieUser, setEditingPaieUser] = useState(null);
+  // Ma fiche employé — l'employé remplit lui-même ses données de contrat
+  const [showMaFiche, setShowMaFiche] = useState(false);
+  const [maFiche, setMaFiche] = useState<any>(null);
+  const [maFicheSaving, setMaFicheSaving] = useState(false);
   const [cotisPeriodeType, setCotisPeriodeType] = useState<"mois"|"trimestre">("mois");
   const [cotisMois, setCotisMois] = useState(getCurrentMois());
   // Finances
@@ -2393,6 +2397,77 @@ export default function App() {
       flash("✅ Profil paie sauvegardé !"); setEditingPaieUser(null); loadUsers();
     } catch { flash("❌ Erreur"); }
   }
+
+  // ── MA FICHE EMPLOYÉ ──────────────────────────────────────────────────────
+  // L'employé remplit LUI-MÊME ses données de contrat, sans passer par un admin.
+  // 🔴 Il ne peut toucher NI son rôle, NI son type de contrat, NI son taux horaire :
+  // ce sont des décisions de l'employeur. La liste ci-dessous fait foi.
+  const MA_FICHE_CHAMPS = ["nom", "date_naissance", "adresse_employe", "nrn", "iban", "etat_civil", "phone"];
+
+  // Les 6 champs indispensables pour que le contrat et la fiche de paie se génèrent.
+  // `phone` n'en fait pas partie : utile, mais le contrat sort sans lui.
+  const MA_FICHE_REQUIS = ["nom", "date_naissance", "adresse_employe", "nrn", "iban", "etat_civil"];
+  function ficheManquants(u: any) {
+    if (!u) return MA_FICHE_REQUIS;
+    return MA_FICHE_REQUIS.filter(k => !String(u[k] ?? "").trim());
+  }
+
+  // L'âge est RECALCULÉ depuis la date de naissance, jamais saisi : il pilote le
+  // facteur d'âge du barème CP302, donc une saisie libre fausserait la paie.
+  function ageDepuisNaissance(s: string): number | null {
+    const m = String(s || "").match(/^\s*(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})\s*$/);
+    if (!m) return null;
+    const [, j, mo, a] = m;
+    const d = new Date(+a, +mo - 1, +j);
+    if (d.getFullYear() !== +a || d.getMonth() !== +mo - 1 || d.getDate() !== +j) return null;
+    const now = new Date();
+    let age = now.getFullYear() - +a;
+    if (now.getMonth() < +mo - 1 || (now.getMonth() === +mo - 1 && now.getDate() < +j)) age--;
+    return age >= 14 && age <= 80 ? age : null;
+  }
+
+  function ouvrirMaFiche() {
+    const u = (allUsers || []).find((x: any) => x.id === currentUser?.id);
+    setMaFiche({ ...(u || currentUser || {}) });
+    setShowMaFiche(true);
+  }
+
+  async function handleSaveMaFiche() {
+    if (!maFiche || !currentUser) return;
+    const nom = String(maFiche.nom || "").trim();
+    const naiss = String(maFiche.date_naissance || "").trim();
+    const iban = String(maFiche.iban || "").replace(/\s/g, "").toUpperCase();
+
+    if (naiss && ageDepuisNaissance(naiss) == null) { flash("⚠️ Date de naissance : format JJ/MM/AAAA"); return; }
+    if (iban && !/^BE\d{14}$/.test(iban)) { flash("⚠️ IBAN belge attendu : BE + 14 chiffres"); return; }
+
+    const age = ageDepuisNaissance(naiss);
+    const patch: any = {
+      nom: nom || null,
+      date_naissance: naiss || null,
+      adresse_employe: String(maFiche.adresse_employe || "").trim() || null,
+      nrn: String(maFiche.nrn || "").trim() || null,
+      iban: iban || null,
+      etat_civil: maFiche.etat_civil || "Célibataire",
+      phone: String(maFiche.phone || "").trim() || null,
+    };
+    if (age != null) patch.age_employe = age;
+
+    setMaFicheSaving(true);
+    try {
+      await updateUser(currentUser.id, patch);
+      // La session est gardée en localStorage : sans ça, l'écran réafficherait
+      // les anciennes valeurs jusqu'à la prochaine reconnexion.
+      const maj = { ...currentUser, ...patch };
+      setCurrentUser(maj);
+      try { localStorage.setItem("sekai_user", JSON.stringify(maj)); } catch {}
+      if (isAdmin) loadUsers();
+      flash("✅ Fiche enregistrée, merci !");
+      setShowMaFiche(false);
+    } catch { flash("❌ Erreur à l'enregistrement"); }
+    finally { setMaFicheSaving(false); }
+  }
+
   // Génère (ou régénère) le contrat rempli pour un employé existant
   async function handleGenererContratEmploye(u: any) {
     const prenom = u.prenom;
@@ -10286,6 +10361,50 @@ A travaillé sans être au planning — qui a été remplacé ?
             {currentUser.role === "superadmin" ? "Super Admin" : currentUser.role === "admin" ? "Admin" : "Employé"}
           </div>
         </div>
+        {/* ── MA FICHE EMPLOYÉ ── remplie par l'employé lui-même */}
+        {(() => {
+          const manquants = ficheManquants(currentUser);
+          const complet = manquants.length === 0;
+          if (!showMaFiche) return (
+            <button onClick={ouvrirMaFiche} style={{ background: complet ? "#fff" : "#fffbe6", border: `1px solid ${complet ? "#efe0c9" : "#fde68a"}`, color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
+              <FileText size={17} color={complet ? "#e8213a" : "#b45309"} />
+              <span style={{ flex: 1 }}>
+                Ma fiche employé
+                <div style={{ fontSize: "0.76rem", color: complet ? "#a07848" : "#b45309", marginTop: "2px", fontWeight: complet ? 400 : 600 }}>
+                  {complet ? "Complète ✓" : `${manquants.length} information${manquants.length > 1 ? "s" : ""} à compléter`}
+                </div>
+              </span>
+            </button>
+          );
+          return (
+            <div style={{ background: "#fff", border: "1px solid #efe0c9", borderRadius: "14px", padding: "1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+              <div style={{ color: "#e8213a", fontSize: "0.9rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "6px" }}><FileText size={15} /> Ma fiche employé</div>
+              <div style={{ color: "#a07848", fontSize: "0.78rem", lineHeight: 1.45 }}>
+                Ces informations servent à établir ton contrat et tes fiches de paie. Elles ne sont visibles que par la gérance.
+              </div>
+              <input value={maFiche?.nom || ""} onChange={e => setMaFiche(p => ({ ...p, nom: e.target.value }))} placeholder="Nom de famille" style={inputStyle} />
+              <input value={maFiche?.date_naissance || ""} onChange={e => setMaFiche(p => ({ ...p, date_naissance: e.target.value }))} placeholder="Date de naissance (JJ/MM/AAAA)" inputMode="numeric" style={inputStyle} />
+              {(() => {
+                const a = ageDepuisNaissance(maFiche?.date_naissance || "");
+                if (!String(maFiche?.date_naissance || "").trim()) return null;
+                return a == null
+                  ? <div style={{ color: "#b45309", fontSize: "0.76rem" }}>Format attendu : JJ/MM/AAAA</div>
+                  : <div style={{ color: "#a07848", fontSize: "0.76rem" }}>{a} ans{a < 18 ? " — contrat mineur, signature d'un parent requise" : ""}</div>;
+              })()}
+              <textarea value={maFiche?.adresse_employe || ""} onChange={e => setMaFiche(p => ({ ...p, adresse_employe: e.target.value }))} placeholder={"Adresse\nRue et numéro\nCode postal Ville"} rows={3} style={{ ...inputStyle, resize: "none" }} />
+              <input value={maFiche?.nrn || ""} onChange={e => setMaFiche(p => ({ ...p, nrn: e.target.value }))} placeholder="Numéro de registre national (au dos de la carte d'identité)" style={inputStyle} />
+              <input value={maFiche?.iban || ""} onChange={e => setMaFiche(p => ({ ...p, iban: e.target.value }))} placeholder="IBAN (BE...)" style={inputStyle} />
+              <input value={maFiche?.phone || ""} onChange={e => setMaFiche(p => ({ ...p, phone: e.target.value }))} placeholder="Téléphone" inputMode="tel" style={inputStyle} />
+              <select value={maFiche?.etat_civil || "Célibataire"} onChange={e => setMaFiche(p => ({ ...p, etat_civil: e.target.value }))} style={inputStyle}>
+                <option>Célibataire</option><option>Marié(e)</option><option>Cohabitant(e) légal(e)</option><option>Divorcé(e)</option><option>Veuf/Veuve</option>
+              </select>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <button onClick={handleSaveMaFiche} disabled={maFicheSaving} style={{ ...btnPrimary, flex: 1, opacity: maFicheSaving ? 0.6 : 1 }}>{maFicheSaving ? "Enregistrement..." : "Enregistrer"}</button>
+                <button onClick={() => { setShowMaFiche(false); setMaFiche(null); }} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+              </div>
+            </div>
+          );
+        })()}
         {!showChangePwd ? (
           <button onClick={() => setShowChangePwd(true)} style={{ background: "#fff", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
             <Lock size={17} color="#e8213a" /> Changer mon mot de passe
