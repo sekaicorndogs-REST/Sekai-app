@@ -2618,6 +2618,27 @@ Nouvelles colonnes `users` : `signature_png` (data URI), `signature_le`, `contra
 `contrat_fin`. La signature du gérant est lue sur le compte `superadmin` et reprise
 automatiquement sur tous les contrats.
 
+🔴 **« Ceux dont on a déjà les infos ne doivent pas les ressaisir » — 11/12/2026.**
+Demande du gérant, et elle a fait tomber **deux bugs réels** :
+
+1. 🔴 **La colonne `phone` N'EXISTAIT PAS dans `public.users`**, alors que
+   `handleSaveMaFiche()` l'envoyait dans son `patch`. PostgREST refusait donc
+   **l'enregistrement entier** : toute personne qui remplissait sa fiche voyait
+   « ❌ Erreur à l'enregistrement » et **rien n'était sauvé**. Colonne ajoutée
+   (migration `users_ajout_colonne_phone`). ⚠️ Ne pas ajouter un champ à
+   `MA_FICHE_CHAMPS` sans vérifier que la colonne existe en base.
+2. 🔴 **La fiche s'ouvrait sur la session `localStorage`, figée à la connexion.**
+   Si un admin avait complété quelqu'un via Paie, l'employé voyait des champs vides
+   et devait ressaisir ce qu'on avait déjà. `allUsers` ne bouchait pas le trou : il
+   n'est chargé que pour les admins. **`rafraichirMonCompte()` relit la ligne en base**
+   avant d'ouvrir la fiche, et au passage à chaque ouverture de l'onglet Profil.
+
+✅ **État réel des fiches au 11/12/2026 : 14 personnes sur 23 sont COMPLÈTES** (les six
+champs requis) — Ali, Momo, Soufiane, Zakaria, Naoufal, Ayoub, Nadir, Mehdi, Sarah,
+Román, Krystian et les doublons. Il ne reste à compléter que **Abdel, Mohammed, Nabil,
+Wassim, X, Hamza, Oussama, Ahmed et Rida**.
+⚠️ `users` porte des **doublons** : Ali (6 et 26), Soufiane (10 et 25). À trancher.
+
 ### 🔴 LA SIGNATURE DANS L'APP N'A PAS DE VALEUR LÉGALE — tranché le 11/12/2026
 
 Vérification de droit belge : l'**art. 3bis de la loi du 3 juillet 1978** exige, pour un

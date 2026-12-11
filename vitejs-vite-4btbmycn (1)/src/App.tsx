@@ -2521,9 +2521,29 @@ export default function App() {
     return age >= 14 && age <= 80 ? age : null;
   }
 
-  function ouvrirMaFiche() {
+  // 🔴 On RELIT la ligne en base avant d'ouvrir la fiche.
+  // La session vit dans localStorage depuis la connexion : si un admin a complété
+  // la fiche entre-temps (écran Paie, « Compléter à sa place »), l'employé voyait
+  // des champs vides et devait ressaisir ce qu'on avait déjà. `allUsers` ne sert
+  // qu'aux admins, donc il ne bouchait pas le trou pour un employé.
+  async function rafraichirMonCompte() {
+    if (!currentUser?.id) return currentUser;
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/users?select=*&id=eq.${currentUser.id}&limit=1`, { headers: HEADERS });
+      if (!r.ok) return currentUser;
+      const j = await r.json();
+      const frais = j?.[0];
+      if (!frais) return currentUser;
+      setCurrentUser(frais);
+      try { localStorage.setItem("sekai_user", JSON.stringify(frais)); } catch {}
+      return frais;
+    } catch { return currentUser; }
+  }
+
+  async function ouvrirMaFiche() {
+    const frais = await rafraichirMonCompte();
     const u = (allUsers || []).find((x: any) => x.id === currentUser?.id);
-    setMaFiche({ ...(u || currentUser || {}) });
+    setMaFiche({ ...(frais || u || currentUser || {}) });
     setShowMaFiche(true);
   }
 
@@ -4375,7 +4395,7 @@ export default function App() {
         { id: "paie", label: "Paie", icon: "paie", adminOnly: true },
         { id: "profil", label: "Profil", icon: "profil", adminOnly: false }
       ].filter(tab => !tab.adminOnly || isAdmin).map(tab => (
-        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
+        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); rafraichirMonCompte(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
           <span style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             {tab.icon === "stock" && <Package size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "horaires" && <Calendar size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
