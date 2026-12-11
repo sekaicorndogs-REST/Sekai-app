@@ -2637,7 +2637,21 @@ Demande du gérant, et elle a fait tomber **deux bugs réels** :
 champs requis) — Ali, Momo, Soufiane, Zakaria, Naoufal, Ayoub, Nadir, Mehdi, Sarah,
 Román, Krystian et les doublons. Il ne reste à compléter que **Abdel, Mohammed, Nabil,
 Wassim, X, Hamza, Oussama, Ahmed et Rida**.
-⚠️ `users` porte des **doublons** : Ali (6 et 26), Soufiane (10 et 25). À trancher.
+✅ **Les doublons ont été SUPPRIMÉS le 11/12/2026** (migration
+`suppression_doublons_users_ali_26_soufiane_25`), à la demande du gérant : **id 26 (Ali)
+et id 25 (Soufiane)**. On garde **6 — Ali Al-Omari** et **10 — Soufiane Azahaf**.
+Doublons confirmés avant suppression : même IBAN, même date de naissance, même nom.
+Le `restaurant_id` `rue-neuve`, présent seulement sur le 26, a été reporté sur le 6.
+
+🔴 **Méthode à réutiliser avant toute suppression dans `users` — il n'y a AUCUNE clé
+étrangère vers cette table.** Les liens se font **par le PRÉNOM** (`heures_jours.employe_nom`,
+`horaires.employe_nom`, `documents.employe_nom`, `shifts.employe_nom`, `fiches_paie.employe_nom`)
+et accessoirement par `employe_id` dans `fiches_paie`, `horaires` et `shifts`. Donc :
+supprimer un compte **ne supprime pas ses heures**, mais **deux comptes au même prénom
+partagent les mêmes heures** — c'est ce qui rend un doublon invisible dans les totaux.
+⚠️ **Les mots de passe des deux doublons DIFFÉRAIENT de ceux des comptes conservés.**
+Si Ali ou Soufiane se connectait avec le compte supprimé, son mot de passe ne marche plus :
+à redonner depuis l'écran Comptes. **Signalé au gérant.**
 
 ### 🔴 LA SIGNATURE DANS L'APP N'A PAS DE VALEUR LÉGALE — tranché le 11/12/2026
 
