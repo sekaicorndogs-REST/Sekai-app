@@ -1472,9 +1472,13 @@ function genererContratHTML(d: { full: string; dob: string; adr: string; nrn: st
   const img = (src?: string | null) => src
     ? `<img src="${src}" alt="" style="display:block;max-height:52px;max-width:100%;margin:4px 0">`
     : `<div style="height:52px"></div>`;
-  const sign = (label: string) => `<div class="sign"><div><b>Pour l'employeur</b>${img(d.sigEmployeur)}Abdelmajid Taouil Gharbaoui<div style="font-size:10px;color:#777">Gérant</div></div><div><b>${label}</b>${img(d.sigEmploye)}${d.full}${d.signeLe ? `<div style="font-size:10px;color:#777">Signé le ${d.signeLe}</div>` : `<div style="font-size:10px;color:#777">Lu et approuvé — date et signature</div>`}</div></div>`;
+  // 🔴 La trace apposée dans l'app n'est PAS la signature légale du contrat :
+  // l'art. 3bis de la loi du 3 juillet 1978 exige l'eID ou une signature
+  // qualifiée archivée chez un prestataire certifié. Elle vaut donc ACCUSÉ DE
+  // LECTURE interne, et la case manuscrite reste TOUJOURS imprimée à côté.
+  const sign = (label: string) => `<div class="sign"><div><b>Pour l'employeur</b>${img(d.sigEmployeur)}Abdelmajid Taouil Gharbaoui<div style="font-size:10px;color:#777">Gérant</div></div><div><b>${label} — signature manuscrite</b><div style="height:52px"></div>${d.full}<div style="font-size:10px;color:#777">Date et signature — à remettre signé au plus tard le premier jour de travail</div></div></div>`;
   const mentionSig = d.sigEmploye
-    ? `<div class="foot" style="border:none;padding-top:4px">Signature électronique apposée par l'étudiant(e) depuis son compte personnel de l'application Sekaï${d.signeLe ? ` le ${d.signeLe}` : ""}. Conformément au Règlement (UE) n° 910/2014 (eIDAS), une signature électronique ne peut être privée d'effet juridique au seul motif qu'elle est électronique.</div>`
+    ? `<div class="foot" style="border:none;padding-top:10px"><b>Accusé de lecture</b> — ${d.full} a pris connaissance du présent contrat depuis son compte personnel de l'application Sekaï${d.signeLe ? ` le ${d.signeLe}` : ""} et en a accepté les termes.${img(d.sigEmploye)}<span style="font-size:10px">Cet accusé est un document interne à l'entreprise. Il ne remplace pas la signature manuscrite du contrat, qui reste requise ci-dessus.</span></div>`
     : "";
   const foot = `${mentionSig}<div class="foot">Fait en deux exemplaires — CHERRY FOOD SRL · BE 0641.660.146 · CP 302. Contrat généré depuis l'application.</div>`;
   if (d.type === "flexi") {
@@ -10574,7 +10578,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
               ) : signe ? (
                 <div style={{ color: "#2e7d32", fontSize: "0.82rem", lineHeight: 1.5 }}>
-                  ✓ Signé le {new Date(currentUser.signature_le).toLocaleDateString("fr-BE")}<br />
+                  ✓ Lu et accepté le {new Date(currentUser.signature_le).toLocaleDateString("fr-BE")}<br />
                   <span style={{ color: "#a07848" }}>Contrat d'un an, du {per.debutFr} au {per.finFr}.</span>
                 </div>
               ) : (
@@ -10599,7 +10603,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   )}
                   <button onClick={() => { setSigTrace(null); setShowSignature(true); }} disabled={!estGerant && manquants.length > 0}
                     style={{ flex: "1 1 46%", background: (!estGerant && manquants.length > 0) ? "#f0d8b8" : "#e8213a", color: "#fff", border: "none", borderRadius: "10px", padding: "0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.88rem", fontWeight: "bold", cursor: (!estGerant && manquants.length > 0) ? "not-allowed" : "pointer" }}>
-                    {signe ? "Re-signer" : estGerant ? "Déposer ma signature" : "Signer"}
+                    {signe ? "Refaire" : estGerant ? "Déposer ma signature" : "J'ai lu — je confirme"}
                   </button>
                 </div>
               ) : (
@@ -10621,11 +10625,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                       } catch { flash("❌ Erreur"); } finally { setSigSaving(false); }
                     } : handleSignerContrat} disabled={sigSaving || !sigTrace}
                       style={{ ...btnPrimary, flex: 1, opacity: (sigSaving || !sigTrace) ? 0.5 : 1 }}>
-                      {sigSaving ? "Enregistrement..." : estGerant ? "Enregistrer ma signature" : "Je signe ce contrat"}
+                      {sigSaving ? "Enregistrement..." : estGerant ? "Enregistrer ma signature" : "Je confirme avoir lu ce contrat"}
                     </button>
                     <button onClick={() => { setShowSignature(false); setSigTrace(null); }} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
                   </div>
-                  {!estGerant && <div style={{ color: "#c8a878", fontSize: "0.72rem", lineHeight: 1.4 }}>En signant, tu déclares avoir lu et accepté le contrat. Ta signature et la date sont enregistrées.</div>}
+                  {!estGerant && <div style={{ color: "#c8a878", fontSize: "0.72rem", lineHeight: 1.4 }}>Tu déclares avoir lu et accepté le contrat. Ta confirmation et la date sont enregistrées. ⚠️ Ça ne remplace pas la signature à la main : imprime le contrat, signe-le et remets-le au plus tard ton premier jour de travail.</div>}
                 </>
               )}
             </div>
@@ -10829,8 +10833,8 @@ A travaillé sans être au planning — qui a été remplacé ?
                 {manq.length === 0 && (
                   <div style={{ color: signe ? "#2e7d32" : "#b45309", fontSize: "0.78rem", marginBottom: "0.5rem" }}>
                     {signe
-                      ? <>Signé le {new Date(u.signature_le).toLocaleDateString("fr-BE")} · contrat du {per.debutFr} au {per.finFr}</>
-                      : <>Fiche complète — en attente de sa signature</>}
+                      ? <>Lu et accepté le {new Date(u.signature_le).toLocaleDateString("fr-BE")} · contrat du {per.debutFr} au {per.finFr} · signature papier à récupérer</>
+                      : <>Fiche complète — en attente de son accusé de lecture</>}
                   </div>
                 )}
 

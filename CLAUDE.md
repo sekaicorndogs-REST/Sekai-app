@@ -2607,12 +2607,39 @@ les bissextiles). Avant, un contrat signé en décembre expirait trois semaines 
 ce sont des décisions de l'employeur, elles restent dans l'écran Paie.
 🔴 **L'âge est RECALCULÉ depuis la date de naissance, jamais saisi** : il pilote le facteur
 d'âge du barème CP302, donc une saisie libre fausserait la paie.
-🔴 **Signer est bloqué tant que la fiche est incomplète** : un contrat à trous est à refaire.
+🔴 **Le contrat est INDISPONIBLE tant que la fiche est incomplète** (11/12/2026) : un
+contrat à trous est à refaire. Les boutons « Lire le contrat » (Profil) et « Voir le
+contrat » (Dossiers du personnel) sont grisés et libellés « Contrat indisponible », et
+`apercuMonContrat()` sort dès l'entrée avec un message. Le garde-fou est **dans la
+fonction**, pas seulement sur les boutons. « Compléter à sa place » reste actif côté admin :
+c'est le seul chemin pour débloquer quelqu'un qui ne remplit pas sa fiche.
 
 Nouvelles colonnes `users` : `signature_png` (data URI), `signature_le`, `contrat_debut`,
 `contrat_fin`. La signature du gérant est lue sur le compte `superadmin` et reprise
-automatiquement sur tous les contrats. Mention **eIDAS** (Règlement UE 910/2014) imprimée
-sous la signature. Une case sans image reste imprimable pour une signature à la main.
+automatiquement sur tous les contrats.
+
+### 🔴 LA SIGNATURE DANS L'APP N'A PAS DE VALEUR LÉGALE — tranché le 11/12/2026
+
+Vérification de droit belge : l'**art. 3bis de la loi du 3 juillet 1978** exige, pour un
+contrat de travail signé électroniquement, l'**eID** ou une **signature électronique
+qualifiée**, **archivée chez un prestataire certifié** nommé dans le règlement de travail ;
+et le travailleur **ne peut pas être contraint** de signer électroniquement. La réforme de
+2018 qui assouplissait ce régime **n'est jamais entrée en vigueur**. Un trait au doigt dans
+une app ne remplit aucune de ces conditions.
+
+✅ **Décision du gérant : la trace de l'app devient un ACCUSÉ DE LECTURE interne.**
+- La **mention eIDAS a été RETIRÉE** du contrat — elle laissait croire à une signature
+  valable. **Ne pas la remettre.**
+- La case **« signature manuscrite » est TOUJOURS imprimée vide**, même quand l'accusé
+  existe, avec « à remettre signé au plus tard le premier jour de travail ».
+- L'accusé s'imprime en pied de page, avec l'image et la date, et dit explicitement qu'il
+  **ne remplace pas** la signature manuscrite.
+- Libellés de l'app alignés : « J'ai lu — je confirme », « Lu et accepté le … »,
+  « en attente de son accusé de lecture », « signature papier à récupérer ».
+
+🔴 **Donc le papier signé reste obligatoire.** L'app sert à ce que l'étudiant ait lu le
+contrat avant son premier jour et à savoir qui ne l'a pas fait — pas à se passer de la
+signature. Ne jamais présenter l'accusé comme un contrat signé.
 
 🔴 **RÉSERVE DE SÉCURITÉ, à traiter AVANT le hachage des mots de passe.** `signature_png`
 vit dans `users`, une des 48 tables sans RLS. **Une signature scannée lisible par la clé
