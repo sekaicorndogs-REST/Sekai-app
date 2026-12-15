@@ -343,9 +343,22 @@ différents**. Au-delà du quota les cotisations passent au taux plein.
   | 20 | Cotisation Moha (Xerius) | 374 € | 1 400 € | 20/03/2027 |
 
   ⚠️ **Le 10 du mois porte 1 315 €**, soit les trois quarts de l'effort mensuel.
-  ⚠️ Deux plans sans mensualité ni jour d'échéance complètent les 7 (ils n'apparaissent
-  donc ni dans le calendrier ni dans le total mensuel) : **à compléter**, ce sont les deux
-  plans SPF Finances de Monab (1 648,01 € au 15/10 et 5 876,96 € au 02/03).
+  🔴 **CORRECTION du 15/12, le même jour :** j'avais écrit que les deux lignes sans
+  mensualité étaient « les deux plans SPF de Monab ». **C'est faux** — ce sont
+  **« nabil » (1 500 €)** et **« Impôt Monab 2026 » (1 091 €)**. Elles n'ont ni
+  mensualité ni jour d'échéance, donc elles n'apparaissent **ni dans le calendrier, ni
+  dans la charge mensuelle, ni dans l'onglet À payer** : ce sont les deux seules qu'on
+  peut oublier sans que l'app prévienne. **À compléter.**
+  ✅ Les deux plans SPF Monab ont bien été **ajoutés le 15/12** : celui de **mars 2026**
+  (5 876,96 €, communication `+++900/8432/88915+++`, reste **876,96 € au 04/01/2027**) et
+  celui d'**octobre 2026** (1 648,01 €, `+++900/9092/62655+++`), ce dernier **soldé le
+  15/12** sur confirmation du gérant.
+  ⚠️ **Les deux courriers portent la MÊME référence de dette** (impôt des sociétés
+  204228399012) : le plan d'octobre est peut-être un second plan sur le solde du premier,
+  auquel cas les 876,96 € n'existent plus non plus. **Non tranché** — 02 572 57 57,
+  code direct 0121598942.
+  ⚠️ **L'ONSS est marqué `regle`** alors que sa fiche porte une échéance au 22/12/2026 et
+  des intérêts de 0,29 €/jour. À vérifier : ce dossier part au judiciaire en cas d'impayé.
 
   🔴 **LE PLAN SPF D'ABDEL — le courrier porte une faute de frappe, sujet clos.**
   Lettre du 27/10/2026 (votre réf. 900913042524, leur réf. 98021537187) : elle affiche un
@@ -2618,6 +2631,65 @@ déposer sans que personne le voie. L'écran prévient quand le jour porte déj�
 ⚠️ **« Seul Moha et moi » n'est vrai qu'à l'écran.** La table rejoint les 48 sans RLS :
 la clé anon peut la lire. **Signalé au gérant avant de coder**, il a répondu que ce
 n'est pas sensible. À inclure dans le chantier RLS comme les autres.
+
+### 🟢 L'onglet « À payer » — la liste à cocher du cycle 11 → 10 (15/12/2026)
+
+**Demande du gérant.** Finances → **À payer**. Une case à cocher par paiement, un
+total, une barre de progression et le nombre de retards.
+
+🔴 **Le cycle ne suit PAS le mois calendaire : il court du 11 au 10.** C'est le rythme
+réel de la trésorerie — entre le 25 et le 10 tombent les cotisations trimestrielles,
+le comptable, le loyer, puis le 10 qui porte **1 315 €** à lui seul. Couper au 1er
+séparerait en deux ce qui se décide ensemble. `debutCycle()` et `dateDansCycle()`
+dans `App.tsx` : un jour ≥ 11 appartient au premier mois, un jour ≤ 10 au second.
+
+La page rassemble **trois sources** — `finances_dettes` (celles qui ont un jour *et*
+une mensualité), `echeances_rappels` et `finances_charges` — et montre à part, mais
+**compte dans le total**, les charges **sans jour d'échéance** (salaires, courses,
+TVA…). 🔴 **Sans elles le total serait faux de ~19 000 €** : ne pas les retirer de la
+somme sous prétexte qu'elles n'ont pas de date.
+
+Table **`paiements_coches`**, clé primaire **(`periode`, `cle`)** où `periode` est le
+11 qui ouvre le cycle et `cle` vaut `dette-19`, `rappel-3`, `charge-1`…
+🔴 **La PRÉSENCE d'une ligne signifie « payé ». Décocher SUPPRIME la ligne** — pas de
+booléen à maintenir, écriture idempotente, et deux personnes qui cochent en même temps
+ne créent qu'une ligne. ⚠️ `libelle` et `montant` sont **recopiés** dans la table : ils
+gardent une trace lisible même si la charge change de montant ensuite.
+⚠️ L'affichage bascule **avant** l'aller-retour réseau (au comptoir, attendre donne
+l'impression que l'appui n'a pas marché et on tape deux fois) ; en cas d'échec,
+rechargement et message.
+⚠️ Un rappel **trimestriel** n'apparaît que si le dernier mois du trimestre tombe dans
+le cycle — sinon il serait à payer tous les mois.
+⚠️ `paiements_coches` rejoint les 48 tables sans RLS. À inclure dans ce chantier.
+
+### 🟢 Le calendrier des paiements — 16 échéances, un seul bouton (15/12/2026)
+
+**Finances → Dettes → « Tout mettre dans mon calendrier »** exporte un `.ics` avec les
+dettes, les rappels trimestriels et les charges à date fixe.
+
+🔴 **L'UID ne doit JAMAIS contenir la date de début.** Il la portait : un export refait
+le mois suivant changeait d'UID, et le téléphone **ajoutait un second événement** au
+lieu de mettre à jour le premier. C'est ce qui a rempli le calendrier du gérant de
+doublons. Désormais `sekai-<cle>@sekaicorndogs` + `SEQUENCE`, donc un réexport **corrige
+en place**. `X-WR-CALNAME` nomme le calendrier, ce qui permet de tout supprimer d'un coup.
+
+Périodicité **trimestrielle** (`echeances_rappels.periodicite`) : la règle vise
+`BYMONTH=3,6,9,12` et **non** un `INTERVAL=3`, qui dépendrait du mois d'export.
+⚠️ **Le loyer est passé du 29 au 28** : au 29 il sautait février.
+
+| Trimestriel, le 25 | Cotisations sociales Abdel 940 € · Moha 940 € |
+|---|---|
+| **Trimestriel, le 30** | **Comptable Cherry Food 1 200 € · Monab 600 €** |
+
+⚠️ Ces quatre-là sont **déjà dans `finances_charges`** en moyenne mensuelle
+(« Cotisation sociale » 600 €, « Comptable » 550 €) : **ne jamais les ajouter une
+deuxième fois aux charges**. Les montants réels valent 627 €/mois et 600 €/mois, donc
+les charges sont **sous-estimées de ~77 €/mois** — non corrigé, décision du gérant
+en attente.
+
+**Charges à date fixe** : Interparking **le 1er** (205 €, ordre permanent), Grenke le 5
+(126,70 €), Proximus **le 27** (246,99 € réels, domiciliation — la base portait 250 €),
+Vercel le 26 (23 €), loyer le 28 (2 414,61 €).
 
 ### 🟢 Fiche employé, contrat d'un an et signature numérique — 10-11/12/2026
 
