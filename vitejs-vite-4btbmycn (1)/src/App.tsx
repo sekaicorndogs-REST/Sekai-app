@@ -1034,6 +1034,7 @@ const chargeEnEcheance = (c: any) => ({
   id: `charge-${c.id}`, nom: c.nom, mensualite: c.montant,
   jour_echeance: c.jour_echeance, date_fin: null,
   societe: c.societe, creancier: c.creancier, montant_restant: null,
+  iban: c.iban, communication: c.communication, periodicite: "mensuel",
 });
 
 /**
