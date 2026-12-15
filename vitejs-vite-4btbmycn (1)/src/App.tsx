@@ -1141,6 +1141,58 @@ async function deleteCagnotte(date: string) {
   if (!res.ok) throw new Error("Delete cagnotte failed");
 }
 
+// ── À PAYER : le cycle du 11 au 10 ─────────────────────────
+// 🔴 Le mois calendaire ne veut rien dire pour la trésorerie : les grosses
+// échéances tombent entre le 25 et le 10 (cotisations, comptable, loyer, puis
+// le 10 qui porte 1 315 €). Couper au 1er séparerait en deux ce qui se décide
+// ensemble. Le cycle court donc du 11 au 10, demande du gérant le 15/12/2026.
+//
+// La PRÉSENCE d'une ligne = payé. Décocher supprime la ligne : pas de booléen
+// à maintenir, et deux personnes qui cochent en même temps ne créent qu'une
+// ligne grâce à la clé primaire (periode, cle).
+
+/** Le 11 qui ouvre le cycle contenant la date `d`. */
+function debutCycle(d: Date): Date {
+  return d.getDate() >= 11
+    ? new Date(d.getFullYear(), d.getMonth(), 11)
+    : new Date(d.getFullYear(), d.getMonth() - 1, 11);
+}
+
+/** Clé ISO locale — `toISOString()` décalerait d'un jour le soir. */
+const isoLocal = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * La date réelle d'un paiement tombant le jour `j` à l'intérieur du cycle qui
+ * s'ouvre le `debut`. Un jour ≥ 11 appartient au premier mois, un jour ≤ 10 au
+ * second. Un 31 dans un mois de 30 jours est ramené à la fin du mois.
+ */
+function dateDansCycle(debut: Date, j: number): Date {
+  const mois = j >= 11 ? debut.getMonth() : debut.getMonth() + 1;
+  const d = new Date(debut.getFullYear(), mois, j);
+  if (d.getMonth() !== ((mois % 12) + 12) % 12) d.setDate(0);
+  return d;
+}
+
+async function fetchCoches(periode: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/paiements_coches?select=*&periode=eq.${periode}`, { headers: HEADERS });
+  if (!res.ok) throw new Error("Fetch coches failed");
+  return res.json();
+}
+async function cocherPaiement(periode: string, cle: string, libelle: string, montant: number, par?: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/paiements_coches?on_conflict=periode,cle`, {
+    method: "POST",
+    headers: { ...HEADERS, Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ periode, cle, libelle, montant, coche_par: par || null, coche_le: new Date().toISOString() }),
+  });
+  if (!res.ok) { const e = await res.text(); throw new Error(e); }
+}
+async function decocherPaiement(periode: string, cle: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/paiements_coches?periode=eq.${periode}&cle=eq.${cle}`,
+    { method: "DELETE", headers: HEADERS });
+  if (!res.ok) throw new Error("Delete coche failed");
+}
+
 async function fetchMarocLignes(projetId) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/projet_maroc_lignes?select=*&projet_id=eq.${projetId}&order=type.asc,ordre.asc`, { headers: HEADERS });
   if (!res.ok) throw new Error("Fetch lignes maroc failed");
@@ -1817,7 +1869,10 @@ export default function App() {
   // Quel QR de virement est ouvert : un seul à la fois, sinon l'écran déborde.
   const [qrOuvert, setQrOuvert] = useState<string | null>(null);
   const [charges, setCharges] = useState<any[]>([]);
-  const [financesView, setFinancesView] = useState<"sorties"|"resume"|"taches"|"event"|"carte"|"maroc"|"cagnotte">("resume");
+  const [financesView, setFinancesView] = useState<"sorties"|"resume"|"taches"|"event"|"carte"|"maroc"|"cagnotte"|"apayer">("resume");
+  // Décalage en cycles de 11-au-10 par rapport à celui d'aujourd'hui (0 = en cours).
+  const [cycleOffset, setCycleOffset] = useState(0);
+  const [coches, setCoches] = useState<any[]>([]);
   const [cagnotte, setCagnotte] = useState<any[]>([]);
   const [cagMontant, setCagMontant] = useState("");
   const [cagNote, setCagNote] = useState("");
@@ -2725,6 +2780,29 @@ export default function App() {
   async function loadCagnotte() {
     try { setCagnotte(await fetchCagnotte()); }
     catch { flash("❌ Erreur chargement cagnotte"); }
+  }
+
+  /** Les cases cochées d'un cycle. `periode` est le 11 qui l'ouvre. */
+  async function loadCoches(periode: string) {
+    try { setCoches(await fetchCoches(periode)); }
+    catch { flash("❌ Erreur chargement des paiements"); }
+  }
+  /**
+   * Coche ou décoche une ligne. L'état est mis à jour LOCALEMENT d'abord : au
+   * comptoir, attendre l'aller-retour réseau donne l'impression que l'appui
+   * n'a pas marché et on tape deux fois. En cas d'échec on recharge, donc on
+   * ne reste jamais sur un affichage faux.
+   */
+  async function basculerPaiement(periode: string, l: any, estCoche: boolean) {
+    setCoches(c => estCoche ? c.filter(x => x.cle !== l.cle)
+                            : [...c, { periode, cle: l.cle, libelle: l.nom, montant: l.montant }]);
+    try {
+      if (estCoche) await decocherPaiement(periode, l.cle);
+      else await cocherPaiement(periode, l.cle, l.nom, l.montant, currentUser?.prenom);
+    } catch {
+      flash("❌ Pas enregistré");
+      loadCoches(periode);
+    }
   }
   async function saveCagnotte(date: string, montant: number, note: string) {
     try {
@@ -6243,6 +6321,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             {[
               {id:"essentiel", label:"Essentiel", Icon:Heart,      vue:"resume",  section:"essentiel"},
               {id:"stats",     label:"Stats",     Icon:BarChart3,  vue:"resume",  section:"stats"},
+              {id:"apayer",    label:"À payer",   Icon:ListChecks, vue:"apayer"},
               {id:"sorties",   label:"Charges",   Icon:Receipt,    vue:"sorties"},
               {id:"carte",     label:"Carte",     Icon:Utensils,   vue:"carte"},
               {id:"event",     label:"Event",     Icon:PartyPopper,vue:"event"},
@@ -6260,6 +6339,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                   if (tab.vue === "sorties") loadFinances();
                   if (tab.vue === "maroc") loadMaroc();
                   if (tab.vue === "cagnotte") loadCagnotte();
+                  if (tab.vue === "apayer") {
+                    setCycleOffset(0);
+                    loadFinances();
+                    const d = debutCycle(new Date());
+                    loadCoches(isoLocal(d));
+                  }
                   if (tab.vue === "carte") loadMenu();
                   if (tab.vue === "event") { setEventView("historique"); setShowEventForm(false); loadEvents(); }
                 }}
@@ -6269,6 +6354,155 @@ A travaillé sans être au planning — qui a été remplacé ?
             );})}
           </div>
         </div>
+
+        {/* ── À PAYER : la liste à cocher du cycle 11 → 10 ──────────────
+            🔴 Le cycle ne suit PAS le mois calendaire : du 11 au 10. Entre le
+            25 et le 10 tombent les cotisations, le comptable, le loyer et le
+            10 qui porte à lui seul 1 315 € — couper au 1er séparerait en deux
+            ce qui se décide ensemble. Demande du gérant le 15/12/2026.
+            Les charges SANS date d'échéance sont listées à part mais comptées
+            dans le total : sans elles le total serait faux de ~19 000 €. */}
+        {financesView === "apayer" && (() => {
+          const CARD = { background: "#ffffff", border: "1px solid #efe0c9", borderRadius: "16px", boxShadow: "0 1px 3px rgba(61,26,10,0.05)" } as const;
+          const eur = (n: number) => n.toLocaleString("fr-BE", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+          const base = debutCycle(new Date());
+          const debut = new Date(base.getFullYear(), base.getMonth() + cycleOffset, 11);
+          const fin = new Date(debut.getFullYear(), debut.getMonth() + 1, 10);
+          const periode = isoLocal(debut);
+          const aujourdhui = new Date(); aujourdhui.setHours(0, 0, 0, 0);
+
+          type L = { cle: string; nom: string; montant: number; date: Date | null;
+                     detail: string; famille: "dette" | "rappel" | "charge" };
+          const lignes: L[] = [];
+
+          // Dettes : seules celles qui ont un jour ET une mensualité.
+          dettes.filter(d => d.statut !== "regle" && parseFloat(d.montant_restant) > 0
+                          && d.jour_echeance && d.mensualite)
+            .forEach(d => lignes.push({
+              cle: `dette-${d.id}`, nom: d.nom, montant: parseFloat(d.mensualite),
+              date: dateDansCycle(debut, parseInt(d.jour_echeance, 10)),
+              detail: "Dette", famille: "dette",
+            }));
+
+          // Rappels : au trimestre, la ligne n'apparaît que si le dernier mois
+          // du trimestre tombe DANS ce cycle. Sinon on la paierait tous les mois.
+          rappels.forEach((r: any) => {
+            const j = parseInt(r.jour_echeance, 10);
+            if (!j || !r.montant) return;
+            const d = dateDansCycle(debut, j);
+            if (r.periodicite === "trimestriel" && d.getMonth() % 3 !== 2) return;
+            lignes.push({
+              cle: `rappel-${r.id}`, nom: r.nom, montant: parseFloat(r.montant), date: d,
+              detail: r.periodicite === "trimestriel" ? "Trimestriel" : "Rappel", famille: "rappel",
+            });
+          });
+
+          charges.forEach((c: any) => lignes.push({
+            cle: `charge-${c.id}`, nom: c.nom, montant: parseFloat(c.montant) || 0,
+            date: c.jour_echeance ? dateDansCycle(debut, parseInt(c.jour_echeance, 10)) : null,
+            detail: c.jour_echeance ? "Charge" : "Charge sans date", famille: "charge",
+          }));
+
+          const estCoche = (cle: string) => coches.some((c: any) => c.cle === cle);
+          const datees = lignes.filter(l => l.date).sort((a, b) => a.date!.getTime() - b.date!.getTime());
+          const sansDate = lignes.filter(l => !l.date).sort((a, b) => b.montant - a.montant);
+
+          const total = lignes.reduce((s, l) => s + l.montant, 0);
+          const paye = lignes.filter(l => estCoche(l.cle)).reduce((s, l) => s + l.montant, 0);
+          const reste = total - paye;
+          const enRetard = datees.filter(l => !estCoche(l.cle) && l.date! < aujourdhui);
+
+          const fmt = (d: Date) => d.toLocaleDateString("fr-BE", { day: "numeric", month: "short" });
+
+          const Ligne = ({ l }: { l: L }) => {
+            const ok = estCoche(l.cle);
+            const retard = l.date && !ok && l.date < aujourdhui;
+            return (
+              <button onClick={() => basculerPaiement(periode, l, ok)}
+                style={{ width: "100%", textAlign: "left", background: ok ? "#f2fbf4" : "#fff",
+                  border: `1px solid ${ok ? "#bfe6c8" : retard ? "#f6c9ce" : "#efe0c9"}`,
+                  borderRadius: "12px", padding: "0.7rem 0.85rem", marginBottom: "0.4rem",
+                  display: "flex", alignItems: "center", gap: "0.7rem", cursor: "pointer",
+                  fontFamily: "'Poppins', sans-serif" }}>
+                <div style={{ width: "22px", height: "22px", borderRadius: "7px", flexShrink: 0,
+                  border: `2px solid ${ok ? "#4caf50" : "#d8c3a5"}`, background: ok ? "#4caf50" : "#fff",
+                  display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  {ok && <Check size={14} color="#fff" strokeWidth={3} />}
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ color: "#3d1a0a", fontSize: "0.85rem", fontWeight: 700,
+                    textDecoration: ok ? "line-through" : "none", opacity: ok ? 0.6 : 1 }}>{l.nom}</div>
+                  <div style={{ color: retard ? "#e8213a" : "#a07848", fontSize: "0.68rem", marginTop: "0.15rem", fontWeight: retard ? 700 : 400 }}>
+                    {l.date ? fmt(l.date) : "pas de date"} · {l.detail}{retard ? " · en retard" : ""}
+                  </div>
+                </div>
+                <div style={{ color: ok ? "#a07848" : "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                  {eur(l.montant)} €
+                </div>
+              </button>
+            );
+          };
+
+          return (
+            <div style={{ padding: "0 1rem 1rem" }}>
+              <div style={{ ...CARD, padding: "0.9rem 1rem", marginBottom: "0.8rem" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.6rem" }}>
+                  <button onClick={() => { const n = cycleOffset - 1;
+                      setCycleOffset(n);
+                      loadCoches(isoLocal(new Date(base.getFullYear(), base.getMonth() + n, 11))); }}
+                    style={{ background: "#fff8f0", border: "1px solid #efe0c9", borderRadius: "9px", width: "30px", height: "30px", cursor: "pointer", color: "#a07848", fontWeight: "bold" }}>‹</button>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold" }}>
+                      {fmt(debut)} → {fmt(fin)}
+                    </div>
+                    <div style={{ color: "#a07848", fontSize: "0.65rem" }}>
+                      {cycleOffset === 0 ? "cycle en cours" : "autre cycle"} · du 11 au 10
+                    </div>
+                  </div>
+                  <button onClick={() => { const n = cycleOffset + 1;
+                      setCycleOffset(n);
+                      loadCoches(isoLocal(new Date(base.getFullYear(), base.getMonth() + n, 11))); }}
+                    style={{ background: "#fff8f0", border: "1px solid #efe0c9", borderRadius: "9px", width: "30px", height: "30px", cursor: "pointer", color: "#a07848", fontWeight: "bold" }}>›</button>
+                </div>
+
+                <div style={{ background: "#f4e8d6", borderRadius: "20px", height: "10px", overflow: "hidden", marginBottom: "0.5rem" }}>
+                  <div style={{ width: `${total > 0 ? Math.min(100, (paye / total) * 100) : 0}%`, height: "10px", background: "#4caf50" }} />
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8rem" }}>
+                  <span style={{ color: "#1f6e42", fontWeight: 700 }}>{eur(paye)} € payés</span>
+                  <span style={{ color: "#e8213a", fontWeight: 700 }}>{eur(reste)} € à payer</span>
+                </div>
+                <div style={{ color: "#c8a878", fontSize: "0.65rem", marginTop: "0.35rem" }}>
+                  Total du cycle {eur(total)} € · {lignes.filter(l => estCoche(l.cle)).length} sur {lignes.length} cochés
+                </div>
+                {enRetard.length > 0 && (
+                  <div style={{ marginTop: "0.6rem", background: "#fff1f2", border: "1px solid #f6c9ce", borderRadius: "10px", padding: "0.5rem 0.7rem", color: "#e8213a", fontSize: "0.75rem", fontWeight: 700 }}>
+                    ⚠️ {enRetard.length} paiement{enRetard.length > 1 ? "s" : ""} en retard ·{" "}
+                    {eur(enRetard.reduce((s, l) => s + l.montant, 0))} €
+                  </div>
+                )}
+              </div>
+
+              <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>
+                À date fixe · {datees.length}
+              </div>
+              {datees.map(l => <Ligne key={l.cle} l={l} />)}
+
+              {sansDate.length > 0 && (
+                <>
+                  <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, margin: "1rem 0 0.45rem" }}>
+                    Sans date fixe · {sansDate.length} · {eur(sansDate.reduce((s, l) => s + l.montant, 0))} €
+                  </div>
+                  <div style={{ color: "#c8a878", fontSize: "0.68rem", marginBottom: "0.5rem" }}>
+                    Salaires, courses, TVA… : pas de jour d'échéance en base, mais comptés dans le total.
+                  </div>
+                  {sansDate.map(l => <Ligne key={l.cle} l={l} />)}
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ── CAGNOTTE : le cash à déposer (privé : Abdel & Mohammed) ──
             Le chiffre utile est le total du MOIS EN COURS : c'est ce qu'il reste
