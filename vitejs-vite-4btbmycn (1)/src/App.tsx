@@ -945,6 +945,12 @@ function icsDettes(liste: any[]): string {
     const details = [
       `Mensualite : ${montant.toFixed(2)} EUR`,
       d.creancier ? `A verser a : ${d.creancier}` : null,
+      // L'IBAN et la communication structuree sont les deux seules choses qu'on
+      // doit avoir sous les yeux au moment de faire le virement : sans elles le
+      // rappel oblige a rouvrir l'app, et une mauvaise communication envoie
+      // l'argent sur la mauvaise dette (meme IBAN pour deux plans SPF).
+      d.iban ? `IBAN : ${d.iban}` : null,
+      d.communication ? `Communication : ${d.communication}` : null,
       d.societe ? `Paye par : ${d.societe}` : null,
       d.montant_restant ? `Solde restant au moment du rappel : ${parseFloat(d.montant_restant).toFixed(2)} EUR` : null,
       d.date_fin ? `Derniere echeance prevue : ${d.date_fin}` : null,
