@@ -949,6 +949,10 @@ function icsDettes(liste: any[]): string {
   const lignes = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sekai Corndogs//Dettes//FR",
     "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    // Nomme le calendrier a l'import : ca permet de tout supprimer d'un coup
+    // plus tard en supprimant le calendrier, au lieu d'effacer les evenements
+    // un par un au milieu de l'agenda personnel.
+    "X-WR-CALNAME:Sekai - paiements",
   ];
   const estampille = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
 
@@ -986,7 +990,14 @@ function icsDettes(liste: any[]): string {
 
     lignes.push(
       "BEGIN:VEVENT",
-      `UID:dette-${d.id}-${ymd(debut)}@sekaicorndogs`,
+      // 🔴 L'UID ne doit PAS contenir la date de debut. Il la portait, donc un
+      // export refait le mois suivant changeait d'UID et le telephone ajoutait
+      // un SECOND evenement au lieu de mettre a jour le premier : c'est ce qui
+      // a rempli le calendrier de doublons. Avec un UID stable par ligne, un
+      // reexport corrige les montants en place. SEQUENCE dit au calendrier que
+      // la version est plus recente, sinon certains ignorent la mise a jour.
+      `UID:sekai-${d.id}@sekaicorndogs`,
+      `SEQUENCE:${Math.floor(Date.now() / 60000)}`,
       `DTSTAMP:${estampille}`,
       `DTSTART;VALUE=DATE:${ymd(debut)}`,
       `DTEND;VALUE=DATE:${ymd(fin)}`,
@@ -6820,7 +6831,10 @@ A travaillé sans être au planning — qui a été remplacé ?
                            ...charges.filter((c: any) => c.jour_echeance).map(chargeEnEcheance)],
                           "echeances-sekai.ics").then(flash)}
                           style={{ width: "100%", background: "#3d1a0a", color: "#fff8f0", border: "none", borderRadius: "12px", padding: "0.75rem", fontSize: "0.85rem", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif", marginBottom: "0.7rem", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "7px" }}>
-                          <CalendarDays size={16} /> Mettre toutes les échéances dans mon calendrier
+                          <CalendarDays size={16} /> Tout mettre dans mon calendrier ·{" "}
+                          {[...actives, ...rappels.map(rappelEnEcheance),
+                            ...charges.filter((c: any) => c.jour_echeance).map(chargeEnEcheance)]
+                            .filter((d: any) => d.jour_echeance && parseFloat(d.mensualite)).length} paiements
                         </button>
                       )}
                       {actives.length === 0 && <div style={{ color: "#4caf50", textAlign: "center", padding: "2rem", fontSize: "0.9rem", fontWeight: "bold" }}>Aucune dette en cours !</div>}
