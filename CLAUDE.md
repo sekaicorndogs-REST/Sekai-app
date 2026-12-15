@@ -92,14 +92,15 @@ Il contient le contexte métier durable. **À mettre à jour dès qu'une donnée
   `saisonnalite`, et les douze valeurs concordent avec `ventes` à l'euro près.
   Elles portent sur les seuls jours d'ouverture (mars est sur 30 jours, le 15/03/2026
   étant le dernier et unique jour sans vente de l'historique).
-- **Seuil de rentabilité : 863 €/jour** = (24 067 € de charges + 1 814 € de dettes) / 30.
-  🔴 **Recalculé le 28/10/2026 depuis la base. Ce qui était faux :** ce fichier portait
-  **895 €/jour** et **25 071 € de charges**, alors que `finances_charges` totalise
-  **24 066,70 €**. Les mensualités de dettes sont passées de 1 793 à **1 814 €** (Engie
-  corrigé de 293 à 315 €). L'écran Finances affichait déjà 863 € : c'était lui qui avait
-  raison. Avant 895 €, la valeur était de 922 €.
-  ⚠️ **Toujours vérifier ce chiffre en base avant de s'en servir** — il a été faux deux
-  fois de suite dans ce fichier.
+- **Seuil de rentabilité : 824 €/jour** = (22 908,71 € de charges + 1 814 € de dettes) / 30.
+  🔴 **Recalculé en base le 15/12/2026. Ce qui était faux :** ce fichier portait
+  **863 €/jour** et **24 067 € de charges** (et, plus bas, 856 € et 23 871 €, deux valeurs
+  encore différentes). `finances_charges` totalise **22 908,71 €** sur 16 lignes, Vercel
+  compris (23 €/mois, ajouté le 15/12). Les mensualités de dettes sont à **1 814 €**.
+  Historique des valeurs successives : 922 → 895 → 863 → 856 → **824 €/jour**.
+  ⚠️ **Toujours vérifier ce chiffre en base avant de s'en servir** — il a été faux
+  quatre fois de suite dans ce fichier. La formule de l'app est
+  `(totalChargesFixes + totalMensualites) / 30` (`finances.ts` l.80).
 
 ### CA moyen par jour de semaine (année complète, aux bornes)
 
@@ -212,8 +213,11 @@ toutes deux à coût nul :
   Sur ~13 000 € de principal cela fait **~2 500 €/an**, contre 6 000 €/an remboursés :
   **l'avance réelle n'est que de ~3 500 €/an.**
 
-- **Charges totales 23 871 €**, seuil de rentabilité **856 €/jour** au 04/11/2026
+- **Charges totales 22 908,71 €**, seuil de rentabilité **824 €/jour** au 15/12/2026
   (voir plus haut). ⚠️ Chiffres qui bougent souvent : les revérifier en base.
+  🔴 Cette ligne portait **23 871 € et 856 €/jour**, en contradiction avec la section
+  ci-dessus qui disait 24 067 € et 863 € : le fichier portait **deux valeurs différentes
+  à deux endroits**. Les deux sont remplacées par la mesure en base du 15/12.
 
 ### Structure, équipe et positionnement
 
@@ -323,9 +327,36 @@ différents**. Au-delà du quota les cotisations passent au taux plein.
   ⚠️ Ne pas proposer d'en souscrire comme une évidence : c'est une charge récurrente
   nouvelle (~40 à 80 €/mois) contre une trésorerie à zéro. La question utile est
   d'abord **ce qui est déjà couvert**.
-- **Dettes** : **23 839 € restants sur 5 plans, 1 793 €/mois** (vérifié en base le
-  12/08/2026 ; 25 797 € à l'origine). Aucune trésorerie d'avance,
-  fonctionnement au mois le mois depuis trois ans.
+- **Dettes** : **25 033,85 € restants sur 7 plans, 1 814 €/mois** (vérifié en base le
+  15/12/2026). Aucune trésorerie d'avance, fonctionnement au mois le mois depuis trois ans.
+  🔴 Ce fichier portait **23 839 € sur 5 plans, 1 793 €/mois**, chiffre du 12/08/2026 resté
+  quatre mois en place. Depuis : la dette « Impôt Monab » (500 €/mois) a été **supprimée le
+  15/12** après solde, et le plan **SPF impôts personnels d'Abdel** a été recalé de 4 634 €
+  à **2 508,39 €**.
+
+  | Jour | Dette | Mensualité | Restant | Dernière |
+  |---|---|---|---|---|
+  | 8 | Bruxelles Propreté | 125 € | 850 € | 08/08/2027 |
+  | **10** | **Abdel impôt (SPF, personnel)** | **500 €** | **2 508,39 €** | **10/06/2027** |
+  | 10 | Cotisation Abdel (Xerius) | 500 € | 16 109,46 € | 10/07/2029 |
+  | 10 | Engie (Monab) | 315 € | 1 575 € | 10/04/2027 |
+  | 20 | Cotisation Moha (Xerius) | 374 € | 1 400 € | 20/03/2027 |
+
+  ⚠️ **Le 10 du mois porte 1 315 €**, soit les trois quarts de l'effort mensuel.
+  ⚠️ Deux plans sans mensualité ni jour d'échéance complètent les 7 (ils n'apparaissent
+  donc ni dans le calendrier ni dans le total mensuel) : **à compléter**, ce sont les deux
+  plans SPF Finances de Monab (1 648,01 € au 15/10 et 5 876,96 € au 02/03).
+
+  🔴 **LE PLAN SPF D'ABDEL — le courrier porte une faute de frappe, sujet clos.**
+  Lettre du 27/10/2026 (votre réf. 900913042524, leur réf. 98021537187) : elle affiche un
+  7e versement de **5 000 €** le 10/05/2027, ce qui ferait 8 008,39 € alors que la lettre
+  annonce elle-même **3 508,39 €** de total. **C'est 500 €** — contrôle : 7 × 500 + 8,39 =
+  3 508,39 € exactement. Confirmé par le gérant le 15/12/2026. **Ne pas rappeler le SPF.**
+  Coordonnées : **IBAN BE42 6792 0000 0054**, communication **+++900/9130/42524+++**,
+  02 572 57 57 code direct 0122781537, `teaminv.vlaamsbrabantnoord@minfin.fed.be`.
+  🔴 **Même IBAN que le plan Monab, mais communication DIFFÉRENTE** (+++900/8432/88915+++) :
+  c'est la communication structurée qui aiguille le paiement, s'y tromper paie la mauvaise
+  dette.
 
 ### L'écart passé — sujet clos, ne pas rouvrir
 
@@ -3656,7 +3687,8 @@ C'est aussi ce qui permettrait enfin de vérifier la version en ligne sans la de
 ## 🔴 CONTRAINTE PERMANENTE : trésorerie zéro
 
 **Point de départ de toute recommandation, posé par le gérant le 11/08/2026 :
-la trésorerie est à zéro.** Fonctionnement au mois le mois, 23 839 € de dettes,
+la trésorerie est à zéro.** Fonctionnement au mois le mois, **25 034 € de dettes**
+(vérifié en base le 15/12/2026 — ce paragraphe portait 23 839 €, chiffre du 12/08),
 aucune réserve.
 
 Cause assumée : *« on a fait des erreurs en augmentant nos salaires »*. Trois gérants
@@ -3693,7 +3725,7 @@ Par ordre de valeur, avec les montants estimés :
 ⚠️ **Ne pas investir dans la cuisine** : elle tourne à 40 % de sa capacité.
 
 Séquence recommandée pour Rue Neuve : appliquer le court terme (1 mois) → solder les
-23 839 € de dettes (5-7 mois) → constituer 3 mois de charges en réserve (12-15 mois).
+25 034 € de dettes (5-7 mois) → constituer 3 mois de charges en réserve (12-15 mois).
 
 ## Module EasyOrder (API) — en place depuis le 18/09/2026
 
