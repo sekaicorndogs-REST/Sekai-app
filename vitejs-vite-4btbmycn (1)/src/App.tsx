@@ -912,6 +912,26 @@ function prochaineEcheance(j: number): Date {
   return d;
 }
 
+/**
+ * Prochaine occurrence du jour `j` du DERNIER MOIS D'UN TRIMESTRE — mars, juin,
+ * septembre, décembre. Les cotisations sociales et le comptable se paient au
+ * trimestre, pas au mois : les poser tous les mois donnerait douze rappels par
+ * an pour quatre paiements, et on finirait par ne plus les lire.
+ */
+function prochaineEcheanceTrimestre(j: number): Date {
+  const t = new Date();
+  const aujourdhui = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  for (let i = 0; i < 16; i++) {
+    const m = new Date(t.getFullYear(), t.getMonth() + i, 1);
+    if (m.getMonth() % 3 !== 2) continue; // 2, 5, 8, 11 = mars, juin, sept, déc
+    const d = new Date(m.getFullYear(), m.getMonth(), j);
+    // Un 30 février n'existe pas : si le jour déborde, on prend la fin du mois.
+    if (d.getMonth() !== m.getMonth()) d.setDate(0);
+    if (d >= aujourdhui) return d;
+  }
+  return prochaineEcheance(j);
+}
+
 const ymd = (d: Date) =>
   `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
 
@@ -937,13 +957,21 @@ function icsDettes(liste: any[]): string {
     const montant = parseFloat(d.mensualite);
     if (!jour || !montant) continue;
 
-    const debut = prochaineEcheance(jour);
+    const trimestriel = d.periodicite === "trimestriel";
+    const debut = trimestriel ? prochaineEcheanceTrimestre(jour) : prochaineEcheance(jour);
     const fin = new Date(debut); fin.setDate(fin.getDate() + 1);
-    const rrule = ["RRULE:FREQ=MONTHLY", `BYMONTHDAY=${jour}`]
+    // Au trimestre, BYMONTH cible mars/juin/septembre/décembre : c'est plus sûr
+    // qu'un INTERVAL=3, qui dépend du mois où le fichier a été généré et
+    // décalerait toute la série si on l'exporte en janvier plutôt qu'en mars.
+    const rrule = (trimestriel
+      ? ["RRULE:FREQ=YEARLY", "BYMONTH=3,6,9,12", `BYMONTHDAY=${jour}`]
+      : ["RRULE:FREQ=MONTHLY", `BYMONTHDAY=${jour}`])
       .concat(d.date_fin ? [`UNTIL=${d.date_fin.replace(/-/g, "")}`] : []).join(";");
 
     const details = [
-      `Mensualite : ${montant.toFixed(2)} EUR`,
+      trimestriel
+        ? `Paiement trimestriel : ${montant.toFixed(2)} EUR (dernier mois du trimestre)`
+        : `Mensualite : ${montant.toFixed(2)} EUR`,
       d.creancier ? `A verser a : ${d.creancier}` : null,
       // L'IBAN et la communication structuree sont les deux seules choses qu'on
       // doit avoir sous les yeux au moment de faire le virement : sans elles le
@@ -982,6 +1010,8 @@ const rappelEnEcheance = (r: any) => ({
   id: `rappel-${r.id}`, nom: r.nom, mensualite: r.montant,
   jour_echeance: r.jour_echeance, date_fin: r.date_fin,
   societe: r.societe, creancier: r.creancier, montant_restant: null,
+  iban: r.iban, communication: r.communication,
+  periodicite: r.periodicite || "mensuel",
 });
 
 /**
@@ -6891,8 +6921,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                               <div style={{ minWidth: 0 }}>
                                 <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold" }}>{r.nom}</div>
                                 <div style={{ color: "#a07848", fontSize: "0.7rem", marginTop: "0.2rem" }}>
-                                  Le {r.jour_echeance} du mois · prochaine le{" "}
-                                  {prochaineEcheance(parseInt(r.jour_echeance, 10)).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}
+                                  {r.periodicite === "trimestriel"
+                                    ? `Le ${r.jour_echeance} du dernier mois du trimestre`
+                                    : `Le ${r.jour_echeance} du mois`} · prochaine le{" "}
+                                  {(r.periodicite === "trimestriel"
+                                    ? prochaineEcheanceTrimestre(parseInt(r.jour_echeance, 10))
+                                    : prochaineEcheance(parseInt(r.jour_echeance, 10))
+                                  ).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}
                                   {r.societe && ` · ${r.societe}`}
                                 </div>
                               </div>
