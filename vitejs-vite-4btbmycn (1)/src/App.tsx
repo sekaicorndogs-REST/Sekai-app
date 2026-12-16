@@ -6502,6 +6502,18 @@ A travaillé sans être au planning — qui a été remplacé ?
                 )}
               </div>
 
+              {/* Le même export que dans Finances → Charges, remis ici : c'est
+                  l'écran qu'on ouvre toutes les semaines, chercher le bouton
+                  ailleurs revient à ne jamais mettre le calendrier à jour. */}
+              <button onClick={() => telechargerIcs(
+                  [...dettes.filter(d => d.statut !== "regle" && parseFloat(d.montant_restant) > 0),
+                   ...rappels.map(rappelEnEcheance),
+                   ...charges.filter((c: any) => c.jour_echeance && !c.couvert_par_rappel).map(chargeEnEcheance)],
+                  "echeances-sekai.ics").then(flash)}
+                style={{ width: "100%", background: "#3d1a0a", color: "#fff8f0", border: "none", borderRadius: "12px", padding: "0.75rem", fontSize: "0.85rem", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif", marginBottom: "0.8rem", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "7px" }}>
+                <CalendarDays size={16} /> Mettre à jour mon calendrier · {datees.length} paiements
+              </button>
+
               <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>
                 À date fixe · {datees.length}
               </div>
