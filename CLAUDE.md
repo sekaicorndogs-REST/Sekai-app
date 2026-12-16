@@ -2634,8 +2634,14 @@ n'est pas sensible. À inclure dans le chantier RLS comme les autres.
 
 ### 🟢 L'onglet « À payer » — la liste à cocher du cycle 11 → 10 (15/12/2026)
 
-**Demande du gérant.** Finances → **À payer**. Une case à cocher par paiement, un
-total, une barre de progression et le nombre de retards.
+**Demande du gérant.** Une case à cocher par paiement, un total, une barre de
+progression et le nombre de retards.
+
+🔴 **Depuis le 16/12/2026, « À payer » est dans la BARRE DU BAS, à la place de « Paie »**
+— décision du gérant : on consulte la liste chaque semaine, une fiche de paie se sort une
+fois par mois. **« Paie » est passée dans les onglets Finances** (le bouton change de
+page, il n'ouvre pas une vue de Finances). Ce n'est pas une page séparée : `page` vaut
+`"apayer"` mais c'est l'écran Finances qui s'affiche, ouvert sur son onglet.
 
 🔴 **Le cycle ne suit PAS le mois calendaire : il court du 11 au 10.** C'est le rythme
 réel de la trésorerie — entre le 25 et le 10 tombent les cotisations trimestrielles,
@@ -2681,11 +2687,27 @@ Périodicité **trimestrielle** (`echeances_rappels.periodicite`) : la règle vi
 |---|---|
 | **Trimestriel, le 30** | **Comptable Cherry Food 1 200 € · Monab 600 €** |
 
-⚠️ Ces quatre-là sont **déjà dans `finances_charges`** en moyenne mensuelle
-(« Cotisation sociale » 600 €, « Comptable » 550 €) : **ne jamais les ajouter une
-deuxième fois aux charges**. Les montants réels valent 627 €/mois et 600 €/mois, donc
-les charges sont **sous-estimées de ~77 €/mois** — non corrigé, décision du gérant
-en attente.
+**TVA : 2 500 € le 1er du PREMIER mois de chaque trimestre** (janvier, avril, juillet,
+octobre) — montant donné par le gérant le 16/12/2026, périodicité `trimestriel_debut`,
+règle `BYMONTH=1,4,7,10`. ⚠️ Ne pas confondre avec `trimestriel`, qui vise le **dernier**
+mois du trimestre.
+
+🔴 **LE DOUBLE COMPTAGE, ET COMMENT IL EST ÉVITÉ.** Cotisations, comptable et TVA
+existent **deux fois** : en charge mensuelle dans `finances_charges` et en rappel
+trimestriel. Le drapeau **`finances_charges.couvert_par_rappel`** (posé le 16/12 sur
+« Cotisation sociale », « Comptable » et « TVA mensuelle ») les **masque dans l'onglet
+À payer**, où le vrai paiement est le rappel — **mais la charge reste comptée dans le
+total des charges et dans le seuil de rentabilité**. Ne jamais supprimer ces lignes de
+`finances_charges` pour « enlever le doublon » : ça ferait tomber les charges de 2 050 €
+et le seuil de 68 €/jour, à tort.
+
+⚠️ Les montants réels (627 €/mois de cotisations, 600 €/mois de comptable, 833 €/mois
+de TVA) ne collent pas aux charges encodées (600, 550, 900) : les charges sont
+**sous-estimées de ~10 €/mois** au total. Non corrigé, sans importance à cette échelle.
+
+🔴 **Les salaires NE SONT PAS diminués des plans de paiement** — question posée au
+gérant le 16/12/2026, réponse : *« les salaires sont indépendants de tout le reste »*.
+Ne pas déduire les cotisations Xerius ni le plan d'impôt de la ligne « Salaire gérant ».
 
 **Charges à date fixe** : Interparking **le 1er** (205 €, ordre permanent), Grenke le 5
 (126,70 €), Proximus **le 27** (246,99 € réels, domiciliation — la base portait 250 €),
