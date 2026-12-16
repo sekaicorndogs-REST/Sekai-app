@@ -918,12 +918,13 @@ function prochaineEcheance(j: number): Date {
  * trimestre, pas au mois : les poser tous les mois donnerait douze rappels par
  * an pour quatre paiements, et on finirait par ne plus les lire.
  */
-function prochaineEcheanceTrimestre(j: number): Date {
+function prochaineEcheanceTrimestre(j: number, debutDeTrimestre = false): Date {
   const t = new Date();
   const aujourdhui = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const cible = debutDeTrimestre ? 0 : 2; // 0 = janv/avr/juil/oct ; 2 = mars/juin/sept/déc
   for (let i = 0; i < 16; i++) {
     const m = new Date(t.getFullYear(), t.getMonth() + i, 1);
-    if (m.getMonth() % 3 !== 2) continue; // 2, 5, 8, 11 = mars, juin, sept, déc
+    if (m.getMonth() % 3 !== cible) continue;
     const d = new Date(m.getFullYear(), m.getMonth(), j);
     // Un 30 février n'existe pas : si le jour déborde, on prend la fin du mois.
     if (d.getMonth() !== m.getMonth()) d.setDate(0);
@@ -961,14 +962,15 @@ function icsDettes(liste: any[]): string {
     const montant = parseFloat(d.mensualite);
     if (!jour || !montant) continue;
 
-    const trimestriel = d.periodicite === "trimestriel";
-    const debut = trimestriel ? prochaineEcheanceTrimestre(jour) : prochaineEcheance(jour);
+    const debutTri = d.periodicite === "trimestriel_debut";
+    const trimestriel = d.periodicite === "trimestriel" || debutTri;
+    const debut = trimestriel ? prochaineEcheanceTrimestre(jour, debutTri) : prochaineEcheance(jour);
     const fin = new Date(debut); fin.setDate(fin.getDate() + 1);
     // Au trimestre, BYMONTH cible mars/juin/septembre/décembre : c'est plus sûr
     // qu'un INTERVAL=3, qui dépend du mois où le fichier a été généré et
     // décalerait toute la série si on l'exporte en janvier plutôt qu'en mars.
     const rrule = (trimestriel
-      ? ["RRULE:FREQ=YEARLY", "BYMONTH=3,6,9,12", `BYMONTHDAY=${jour}`]
+      ? ["RRULE:FREQ=YEARLY", debutTri ? "BYMONTH=1,4,7,10" : "BYMONTH=3,6,9,12", `BYMONTHDAY=${jour}`]
       : ["RRULE:FREQ=MONTHLY", `BYMONTHDAY=${jour}`])
       .concat(d.date_fin ? [`UNTIL=${d.date_fin.replace(/-/g, "")}`] : []).join(";");
 
@@ -4521,16 +4523,21 @@ export default function App() {
         // pas de gestion ») : c'est une décision renversée, pas un oubli.
         { id: "direct", label: "Direct", icon: "direct", adminOnly: true },
         { id: "finances", label: "Finances", icon: "finances", adminOnly: true },
-        { id: "paie", label: "Paie", icon: "paie", adminOnly: true },
+        // 🔴 Échange de place demandé par le gérant le 16/12/2026 : « À payer »
+        // prend la place de « Paie » dans la barre du bas, parce qu'on le
+        // consulte toutes les semaines alors qu'une fiche de paie se sort une
+        // fois par mois. « Paie » reste accessible depuis les onglets Finances.
+        { id: "apayer", label: "À payer", icon: "apayer", adminOnly: true },
         { id: "profil", label: "Profil", icon: "profil", adminOnly: false }
       ].filter(tab => !tab.adminOnly || isAdmin).map(tab => (
-        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); rafraichirMonCompte(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
+        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); rafraichirMonCompte(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } if (tab.id === "apayer") { setFinancesView("apayer"); setCycleOffset(0); loadFinances(); loadCoches(isoLocal(debutCycle(new Date()))); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
           <span style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
             {tab.icon === "stock" && <Package size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "horaires" && <Calendar size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "direct" && <Radio size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "finances" && <CreditCard size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "paie" && <FileText size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
+            {tab.icon === "apayer" && <ListChecks size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
             {tab.icon === "profil" && <UserCircle size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
           </span>
           <span style={{ fontSize: "0.65rem", color: page === tab.id ? "#f5c842" : "#444", fontFamily: "'Poppins', sans-serif" }}>{tab.label}</span>
@@ -6299,7 +6306,9 @@ A travaillé sans être au planning — qui a été remplacé ?
   }
 
     // ── FINANCES PAGE ────────────────────────────────────────
-  if (page === "finances" && isAdmin) {
+  // « À payer » est une page de la barre du bas, mais c'est le même écran que
+  // Finances : elle l'ouvre directement sur son onglet, sans le dupliquer.
+  if ((page === "finances" || page === "apayer") && isAdmin) {
     const totalDettes = dettes.reduce((s, d) => s + (parseFloat(d.montant_restant) || 0), 0);
     const totalMensualites = dettes.filter(d => d.avec_plan && d.mensualite).reduce((s, d) => s + (parseFloat(d.mensualite) || 0), 0);
     const totalChargesFixes = charges.reduce((s, c) => s + (parseFloat(c.montant) || 0), 0);
@@ -6321,7 +6330,9 @@ A travaillé sans être au planning — qui a été remplacé ?
             {[
               {id:"essentiel", label:"Essentiel", Icon:Heart,      vue:"resume",  section:"essentiel"},
               {id:"stats",     label:"Stats",     Icon:BarChart3,  vue:"resume",  section:"stats"},
-              {id:"apayer",    label:"À payer",   Icon:ListChecks, vue:"apayer"},
+              // « Paie » a quitté la barre du bas pour laisser la place à
+              // « À payer » : elle se retrouve ici, et ce bouton change de PAGE.
+              {id:"paie",      label:"Paie",      Icon:FileText,   vue:"paie"},
               {id:"sorties",   label:"Charges",   Icon:Receipt,    vue:"sorties"},
               {id:"carte",     label:"Carte",     Icon:Utensils,   vue:"carte"},
               {id:"event",     label:"Event",     Icon:PartyPopper,vue:"event"},
@@ -6334,6 +6345,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 : financesView === tab.vue;
               return (
               <button key={tab.id} onClick={() => {
+                  if (tab.vue === "paie") { setPage("paie"); loadFichesPaie(); loadUsers(); return; }
                   setFinancesView(tab.vue as any);
                   if (tab.section) { setResumeSection(tab.section); loadFinances(); }
                   if (tab.vue === "sorties") loadFinances();
@@ -6392,13 +6404,19 @@ A travaillé sans être au planning — qui a été remplacé ?
             if (!j || !r.montant) return;
             const d = dateDansCycle(debut, j);
             if (r.periodicite === "trimestriel" && d.getMonth() % 3 !== 2) return;
+            if (r.periodicite === "trimestriel_debut" && d.getMonth() % 3 !== 0) return;
             lignes.push({
               cle: `rappel-${r.id}`, nom: r.nom, montant: parseFloat(r.montant), date: d,
-              detail: r.periodicite === "trimestriel" ? "Trimestriel" : "Rappel", famille: "rappel",
+              detail: r.periodicite === "mensuel" ? "Rappel" : "Trimestriel", famille: "rappel",
             });
           });
 
-          charges.forEach((c: any) => lignes.push({
+          // 🔴 Une charge « couverte par un rappel » (cotisations, comptable, TVA)
+          // est volontairement ABSENTE d'ici : son vrai paiement est le rappel
+          // trimestriel ci-dessus. Elle reste dans finances_charges, donc dans le
+          // total des charges et le seuil de rentabilité — c'est seulement le
+          // double comptage de cet écran qu'on supprime.
+          charges.filter((c: any) => !c.couvert_par_rappel).forEach((c: any) => lignes.push({
             cle: `charge-${c.id}`, nom: c.nom, montant: parseFloat(c.montant) || 0,
             date: c.jour_echeance ? dateDansCycle(debut, parseInt(c.jour_echeance, 10)) : null,
             detail: c.jour_echeance ? "Charge" : "Charge sans date", famille: "charge",
