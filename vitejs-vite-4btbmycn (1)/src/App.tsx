@@ -6416,7 +6416,10 @@ A travaillé sans être au planning — qui a été remplacé ?
           // trimestriel ci-dessus. Elle reste dans finances_charges, donc dans le
           // total des charges et le seuil de rentabilité — c'est seulement le
           // double comptage de cet écran qu'on supprime.
-          charges.filter((c: any) => !c.couvert_par_rappel).forEach((c: any) => lignes.push({
+          // `masque_apayer` sort ce qui se paie en direct au fil de l'eau — les
+          // courses, réglées à chaque passage. Ce n'est pas un paiement mensuel
+          // qu'on peut oublier, donc une case à cocher n'a aucun sens dessus.
+          charges.filter((c: any) => !c.couvert_par_rappel && !c.masque_apayer).forEach((c: any) => lignes.push({
             cle: `charge-${c.id}`, nom: c.nom, montant: parseFloat(c.montant) || 0,
             date: c.jour_echeance ? dateDansCycle(debut, parseInt(c.jour_echeance, 10)) : null,
             detail: c.jour_echeance ? "Charge" : "Charge sans date", famille: "charge",
