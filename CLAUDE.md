@@ -2580,7 +2580,29 @@ retirer du CA. Et les clés de journée passent par `cleJour()`, en heure **loca
 `toISOString()` ferait basculer une commande de 20h sur le lendemain. C'était déjà le cas
 dans `joursDuMois`, corrigé au passage.
 
-## 📆 Relevé quotidien de DÉCEMBRE 2026 — en cours
+### 🔴 RÈGLE PERMANENTE — à chaque journée enregistrée, donner le CUMUL du mois
+
+**Demandée par le gérant le 20/12/2026.** Après chaque CA du soir inscrit dans
+`ca_jour_declare`, ne pas s'arrêter à la journée : **dire systématiquement où en est le
+cumul du mois contre la même période de l'année passée**, en plus ou en moins.
+
+La journée seule ne vaut presque rien (écart-type ~300 €, et un témoin isolé peut être
+aberrant). **C'est le cumul qui porte l'information** — et c'est ce que le gérant veut
+voir à chaque fois, pas seulement au bilan de fin de mois.
+
+**Comment le calculer, sans refaire les erreurs déjà commises :**
+
+1. **Cumul du 1er au dernier jour COMPLET** — ne jamais inclure la journée en cours.
+2. 🔴 **Aligner le témoin sur les jours de semaine.** Si le nombre de jours n'est pas un
+   multiple de 7, la composition n'est **jamais** neutre à dates égales : décaler le
+   témoin de 2025 pour que la fenêtre commence et finisse sur les mêmes jours de semaine
+   (règle du 21/11). Dire de quelle fenêtre vient le témoin.
+3. **Donner l'écart AUX BORNES en premier** — c'est le seul mesuré des deux côtés.
+4. Le **tout compris de 2025 n'existe pas** (`ca_jour_declare` démarre en septembre 2026) :
+   s'il est demandé, l'estimer et **dire que c'est une estimation**, avec son hypothèse
+   de hors-bornes.
+
+### 📆 Relevé quotidien de DÉCEMBRE 2026 — en cours
 
 | Jour | Annoncé | Bornes | Hors-bornes | Témoin 2025 |
 |---|---|---|---|---|
