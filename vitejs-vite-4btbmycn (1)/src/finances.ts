@@ -56,6 +56,9 @@ export interface IndicateursFinances {
   moisDettes: number | null;
 }
 
+/** Une dette réglée ou soldée ne pèse plus : ni mensualité, ni seuil, ni conseil. */
+export const detteActive = (d: any): boolean => d.statut !== "regle" && num(d.montant_restant) > 0;
+
 /**
  * Calcule tous les indicateurs financiers du Résumé à partir du CA,
  * des charges fixes et des dettes. Fonction pure : mêmes entrées →
@@ -89,7 +92,7 @@ export function computeIndicateurs(e: EntreesFinances): IndicateursFinances {
   const pctMarge = ca > 0 ? (reste / ca) * 100 : 0;
   const primeCost = matieres + masseSalariale;
   const pctPrime = ca > 0 ? (primeCost / ca) * 100 : 0;
-  const dettesSansPlan = dettes.filter(d => !d.avec_plan).length;
+  const dettesSansPlan = dettes.filter(d => detteActive(d) && !d.avec_plan).length;
   const moisDettes = reste > 0 ? Math.ceil(totalDettes / reste) : null;
 
   return {

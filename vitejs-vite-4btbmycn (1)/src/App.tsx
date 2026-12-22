@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Package, Calendar, CreditCard, Users, UserCircle, ArrowLeft, RefreshCw, AlertTriangle, AlertCircle, CheckCircle, Pencil, Save, Eye, EyeOff, Check, Lock, User, ArrowRight, Trash2, Plus, ChevronRight, Settings, LogOut, Shield, Star, ListChecks, FileText, Wallet, Target, Lightbulb, Banknote, Receipt, PartyPopper, Utensils, Heart, TrendingUp, Coins, PiggyBank, HandCoins, Percent, Moon, Clock, Box, Home, X, BarChart3, Wrench, Radio, CalendarDays, LayoutGrid, ShoppingCart } from "lucide-react";
-import { computeIndicateurs, masseColor as calcMasseColor, masseLabel as calcMasseLabel } from "./finances";
+import { computeIndicateurs, detteActive, masseColor as calcMasseColor, masseLabel as calcMasseLabel } from "./finances";
 import { RealtimeClient } from "@supabase/realtime-js";
 
 const SUPABASE_URL = "https://ldpxgfgcnlzktaymtnwd.supabase.co";
@@ -1799,6 +1799,10 @@ export default function App() {
   const [caSoirDate, setCaSoirDate] = useState("");
   const [caSoirMontant, setCaSoirMontant] = useState("");
   const [caSoirEnvoi, setCaSoirEnvoi] = useState(false);
+  const [cagSoirDate, setCagSoirDate] = useState("");
+  const [cagSoirMontant, setCagSoirMontant] = useState("");
+  const [cagSoirEnvoi, setCagSoirEnvoi] = useState(false);
+  const [cagSoirPret, setCagSoirPret] = useState(false);
   const [restaurant, setRestaurant] = useState(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -2913,8 +2917,9 @@ export default function App() {
     try {
       await upsertCagnotte(date, montant, note, currentUser?.prenom);
       await loadCagnotte();
-      flash("💰 Enregistré");
-    } catch { flash("❌ Erreur"); }
+      flash("✅ Cagnotte enregistrée");
+      return true;
+    } catch { flash("❌ Pas enregistré, réessaie"); return false; }
   }
   async function supprimerCagnotte(date: string) {
     try { await deleteCagnotte(date); await loadCagnotte(); flash("🗑️ Supprimé"); }
@@ -4016,6 +4021,7 @@ export default function App() {
       ok(chargerJour(), () => {}),
       ok(fetchCaJourDeclare(), setCaDeclare),
       ok(fetchJoursSpeciaux(), setJoursSpeciaux),
+      canSeeCagnotte ? ok(fetchCagnotte(), l => { setCagnotte(l); setCagSoirPret(true); }) : Promise.resolve(),
       ok(Promise.all([fetchDettes(), fetchCharges(), fetchRappels()]), ([d, c, r]) => { setDettes(d); setCharges(c); setRappels(r); }),
       ok(Promise.all([fetchCoches(isoLocal(c0)), fetchCoches(isoLocal(c1))]), ([x, y]) => setCochesAccueil([...x, ...y])),
       ok(Promise.all([fetchBornesParJour(isoLocal(f.debutLu), getTodayDateStr()), fetchBornesParJour(isoLocal(f.debutLuAvant), isoLocal(f.finAvant))]),
@@ -6565,7 +6571,7 @@ A travaillé sans être au planning — qui a été remplacé ?
   // Finances : elle l'ouvre directement sur son onglet, sans le dupliquer.
   if ((page === "finances" || page === "apayer") && isAdmin) {
     const totalDettes = dettes.reduce((s, d) => s + (parseFloat(d.montant_restant) || 0), 0);
-    const totalMensualites = dettes.filter(d => d.avec_plan && d.mensualite).reduce((s, d) => s + (parseFloat(d.mensualite) || 0), 0);
+    const totalMensualites = dettes.filter(d => detteActive(d) && d.avec_plan && d.mensualite).reduce((s, d) => s + (parseFloat(d.mensualite) || 0), 0);
     const totalChargesFixes = charges.reduce((s, c) => s + (parseFloat(c.montant) || 0), 0);
     const caMinParJour = ((totalChargesFixes + totalMensualites) / 30).toFixed(0);
 
@@ -9467,18 +9473,18 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
                 <div style={{ ...CARD, padding: "0.9rem", textAlign: "center", borderColor: "#bfe3ca" }}>
                   <div style={{ ...LBL, color: "#1f6e42" }}>Dettes avec plan</div>
-                  <div style={{ color: "#1f6e42", fontSize: "1.35rem", fontWeight: "800", marginTop: "0.15rem" }}>{dettes.filter(d => d.avec_plan).length} / {dettes.length}</div>
+                  <div style={{ color: "#1f6e42", fontSize: "1.35rem", fontWeight: "800", marginTop: "0.15rem" }}>{dettes.filter(d => detteActive(d) && d.avec_plan).length} / {dettes.filter(detteActive).length}</div>
                 </div>
               </div>
               <div style={{ ...CARD, padding: "1rem" }}>
                 <div style={{ ...LBL, marginBottom: "0.6rem" }}>Détail mensualités</div>
-                {dettes.filter(d => d.avec_plan && d.mensualite).map(d => (
+                {dettes.filter(d => detteActive(d) && d.avec_plan && d.mensualite).map(d => (
                   <div key={d.id} style={{ display: "flex", justifyContent: "space-between", padding: "0.35rem 0", borderTop: "1px solid #f0d8b8" }}>
                     <div style={{ color: "#3d1a0a", fontSize: "0.85rem" }}>{d.nom}</div>
                     <div style={{ color: "#4caf50", fontSize: "0.85rem", fontWeight: "bold" }}>{parseFloat(d.mensualite).toFixed(0)} €/mois</div>
                   </div>
                 ))}
-                {dettes.filter(d => d.avec_plan && d.mensualite).length === 0 && <div style={{ color: "#94703f", fontSize: "0.82rem" }}>Aucun plan de paiement actif</div>}
+                {dettes.filter(d => detteActive(d) && d.avec_plan && d.mensualite).length === 0 && <div style={{ color: "#94703f", fontSize: "0.82rem" }}>Aucun plan de paiement actif</div>}
               </div>
               </>)}
             </div>
@@ -11858,7 +11864,7 @@ A travaillé sans être au planning — qui a été remplacé ?
     // Seuil de rentabilité, même formule que finances.ts
     const seuil = charges.length
       ? (charges.reduce((a, c) => a + (parseFloat(c.montant) || 0), 0)
-        + dettes.filter(d => d.avec_plan && d.mensualite).reduce((a, d) => a + (parseFloat(d.mensualite) || 0), 0)) / 30
+        + dettes.filter(d => detteActive(d) && d.avec_plan && d.mensualite).reduce((a, d) => a + (parseFloat(d.mensualite) || 0), 0)) / 30
       : null;
 
     const evenement = joursSpeciaux
@@ -11933,6 +11939,41 @@ A travaillé sans être au planning — qui a été remplacé ?
               )}
             </>)}
           </div>
+
+          {/* La cagnotte, juste sous le CA (demande du gérant, 22/12/2026) : les deux
+              montants se notent au même moment. Total du MOIS seulement, jamais cumulé. */}
+          {canSeeCagnotte && cagSoirPret && (() => {
+            const jour = cagSoirDate || auj;
+            const mois = jour.slice(0, 7);
+            const deja = cagnotte.find((l: any) => String(l.date).slice(0, 10) === jour);
+            const total = cagnotte.filter((l: any) => String(l.date).startsWith(mois)).reduce((a: number, l: any) => a + (Number(l.montant) || 0), 0);
+            const val = parseFloat(cagSoirMontant.replace(/\s/g, "").replace(",", "."));
+            const valide = Number.isFinite(val) && val >= 0;
+            const envoyer = async () => {
+              setCagSoirEnvoi(true);
+              // La note existante est renvoyée telle quelle : l'upsert l'effacerait sinon.
+              if (await saveCagnotte(jour, val, deja?.note || "")) { setCagSoirMontant(""); setCagSoirDate(""); }
+              setCagSoirEnvoi(false);
+            };
+            return (
+              <div style={CARTE}>
+                <button onClick={() => allerA("finances", "cagnotte")} style={{ background: "none", border: "none", padding: 0, width: "100%", textAlign: "left", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>
+                  <Titre Icon={PiggyBank} lien>Cagnotte, cash à déposer</Titre>
+                </button>
+                <div style={{ display: "flex", gap: "0.45rem" }}>
+                  <input type="date" aria-label="Date de la cagnotte" value={jour} max={auj} onChange={e => setCagSoirDate(e.target.value)} style={{ ...input, flex: "0 1 9.2rem", fontSize: "0.88rem" }} />
+                  <input inputMode="decimal" aria-label="Cash en euros" placeholder="€" value={cagSoirMontant} onChange={e => setCagSoirMontant(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter" && valide && !cagSoirEnvoi) envoyer(); }} style={{ ...input, flex: 1, fontWeight: 700 }} />
+                  <button disabled={!valide || cagSoirEnvoi} onClick={envoyer} aria-label="Enregistrer la cagnotte"
+                    style={{ background: valide ? "#1f6e42" : "#e8d8c0", color: "#fff", border: "none", borderRadius: "12px", width: "3rem", flexShrink: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Check size={20} strokeWidth={3} /></button>
+                </div>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", marginTop: "0.45rem" }}>
+                  À déposer en {new Date(jour + "T12:00:00").toLocaleDateString("fr-BE", { month: "long" })} : <b style={{ color: "#1f6e42", fontSize: "0.95rem" }}>{eur(total)}</b>
+                </div>
+                {deja && <div style={{ color: "#b45309", fontSize: "0.78rem", marginTop: "0.25rem", fontWeight: 600 }}>{jour === auj ? "Aujourd'hui" : jourLong(jour)} : {eur(Number(deja.montant))} déjà notés. Enregistrer les remplacera.</div>}
+              </div>
+            );
+          })()}
 
           {/* Le mois contre l'an passé */}
           {cumul && cumul.ca > 0 && (

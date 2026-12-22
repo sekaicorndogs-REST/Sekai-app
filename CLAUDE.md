@@ -2674,6 +2674,11 @@ conventions d'heure. Ne pas la remplacer par un chargement de `ventes` (30 000 l
   personne ne compte plus dans l'effectif (elle y était comptée par erreur avant).
   ⚠️ Le quota affiché ne porte que les heures notées dans l'app, qui démarre en **juillet
   2026** : il est sous-estimé pour 2026. Le solde officiel est sur Student@work.
+- 🟢 **Cagnotte sous le CA du soir** sur l'Accueil (Abdel et Moha seulement), même table.
+- 🔴 **Seuil corrigé le 22/12** : l'app affichait **875 €/jour** au lieu de **824 €** parce
+  que les deux plans SPF Monab `regle` (876,96 + 648,01 €) comptaient encore comme
+  mensualités. `detteActive()` (`finances.ts`) écarte désormais toute dette réglée. Les
+  deux plans Monab sont `regle` en base, reste 0 €.
 - ✅ Mis en ligne sur `main` le 22/12/2026 à la demande du gérant.
 - Le bandeau « courses » est sur l'Accueil (admins) et le Stock (employés), jamais les deux.
 - Direct n'affiche plus « cash / Non payé / Kiosk », vrais sur 100 % des commandes.
