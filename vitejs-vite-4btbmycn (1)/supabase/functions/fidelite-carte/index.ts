@@ -43,20 +43,26 @@ async function wallet(): Promise<string> {
 const majCarte = (secret: string, champs: Record<string, unknown>) =>
   base("fidelite_cartes?secret=eq." + secret, SERVICE, { method: "PATCH", body: JSON.stringify(champs) });
 
-function contenu(c: Carte, r: { objectif: number; cadeau: string }) {
+/** `habille` : logo, couleurs et bannière de tampons, réservés au plan payant ou à l'essai. */
+function contenu(c: Carte, r: { objectif: number; cadeau: string }, habille: boolean) {
   const pleine = c.tampons >= r.objectif;
-  const lien = `${SITE}/carte.html#c=${c.secret}`;
+  const reste = r.objectif - c.tampons;
+  // Bannières dessinées d'avance dans public/wallet pour ces trois objectifs seulement.
+  const banniere = [5, 8, 10].includes(r.objectif) ? `${r.objectif}-${Math.min(c.tampons, r.objectif)}` : "fond";
+  const compte = { label: "TAMPONS", value: `${c.tampons} / ${r.objectif}`, changeMessage: "Tu as maintenant %@ tampons" };
   return {
     organizationName: "Sekaï Corndogs",
     description: "Carte de fidélité Sekaï Corndogs",
     logoText: "Sekaï Corndogs",
-    colorPreset: "red",
-    barcodeValue: lien,
-    barcodeFormat: "QR",
-    primaryFields: [{ label: "TAMPONS", value: `${c.tampons} / ${r.objectif}`, changeMessage: "Tu as maintenant %@ tampons" }],
-    secondaryFields: [{ label: pleine ? "CADEAU À PRENDRE" : "CADEAU", value: r.cadeau }],
+    // Pas de code-barres : c'est le client qui scanne, un QR ici prête à confusion.
+    ...(habille
+      ? { color: "#faebd7", logoURL: SITE + "/wallet/logo.png", iconURL: SITE + "/pwa-192.png", stripURL: `${SITE}/wallet/${banniere}.png`, headerFields: [compte] }
+      : { colorPreset: "red", primaryFields: [compte] }),
+    secondaryFields: pleine
+      ? [{ label: "CADEAU À PRENDRE", value: r.cadeau }, { label: "OÙ", value: "Au comptoir" }]
+      : [{ label: "PROCHAIN CADEAU", value: r.cadeau }, { label: "ENCORE", value: `${reste} tampon${reste > 1 ? "s" : ""}` }],
     backFields: [
-      { label: "Ma carte", value: lien },
+      { label: "Ma carte", value: `${SITE}/carte.html#c=${c.secret}` },
       { label: "Adresse", value: "Rue Neuve, Bruxelles" },
       { label: "Instagram", value: "@sekaicorndogs" },
     ],
@@ -77,12 +83,17 @@ async function synchroniser(secret: string, forcer = true) {
   // Déjà créée et à jour : rien à envoyer, donc rien de décompté du quota mensuel.
   if (!forcer && c.wallet_serie && c.wallet_a_jour) return { apple: null, google: c.wallet_google, partage: partage(c.wallet_serie) };
   const r = (await rr.json())[0];
-  const x = await fetch("https://api.walletwallet.dev/api/passes" + (c.wallet_serie ? "/" + encodeURIComponent(c.wallet_serie) : ""), {
-    method: c.wallet_serie ? "PUT" : "POST",
-    headers: { Authorization: "Bearer " + (await wallet()), "Content-Type": "application/json" },
-    body: JSON.stringify(contenu(c, r)),
-    signal: AbortSignal.timeout(10000),
-  });
+  const cle = await wallet();
+  const envoyer = (habille: boolean) =>
+    fetch("https://api.walletwallet.dev/api/passes" + (c.wallet_serie ? "/" + encodeURIComponent(c.wallet_serie) : ""), {
+      method: c.wallet_serie ? "PUT" : "POST",
+      headers: { Authorization: "Bearer " + cle, "Content-Type": "application/json" },
+      body: JSON.stringify(contenu(c, r, habille)),
+      signal: AbortSignal.timeout(10000),
+    });
+  let x = await envoyer(true);
+  // Fin d'essai : l'habillage est refusé, on garde une carte simple plutôt que rien.
+  if ([400, 402, 403, 422].includes(x.status)) x = await envoyer(false);
   const texte = await x.text();
   if (!x.ok) {
     // Trace lisible en base : quota dépassé, champ réservé au plan payant…

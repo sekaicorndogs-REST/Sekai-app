@@ -2716,6 +2716,10 @@ Règle par défaut, réglable dans l'app : **1 commande = 1 tampon, 10 = 1 cornd
   Gratuit jusqu'à **1 000 créations + mises à jour/mois** (chaque tampon d'une carte Wallet
   en consomme une), sinon 39 $/mois. ⚠️ Leur site parle d'un **essai de 30 jours toutes
   options** : **revérifier `locations` après le 21/01/2027**.
+  **Habillage** (22/12, le gérant trouvait la 1re version moche) : fond crème, logo, bannière
+  de tampons `public/wallet/<objectif>-<n>.png`, dessinée pour les objectifs **5, 8 et 10**
+  (sinon `fond.png`). Pas de QR sur la carte. 🔴 Logo, couleur et bannière sont des options
+  **payantes** : acceptées pendant l'essai, la fonction repasse seule à la carte simple après.
   Une panne ou un quota dépassé ne bloque jamais un tampon ; motif dans
   `fidelite_cartes.wallet_erreur`. ⚠️ Affichage à ~100 m non encore constaté sur un téléphone.
 
