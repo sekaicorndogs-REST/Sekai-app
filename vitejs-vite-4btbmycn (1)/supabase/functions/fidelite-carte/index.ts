@@ -1,14 +1,23 @@
-// Carte de fidélité du client. Cette fonction n'existe que pour UNE raison : le
-// cookie. Safari efface au bout de 7 jours tout ce qu'une page écrit elle-même
-// (localStorage, cookie JavaScript) ; un cookie posé par le SERVEUR tient plus d'un
-// an. Sans elle, un client qui ne revient pas dans la semaine perdrait ses tampons.
+// Carte de fidélité du client, appelée via /api/carte (réécriture dans vercel.json).
 //
-// Appelée via /api/carte (réécriture dans vercel.json) : le cookie appartient donc au
-// site. Elle ne peut pas vivre dans un dossier api/ de Vercel : le dossier du projet
-// contient un espace, et Vercel refuse alors toute fonction.
+// 1. LE COOKIE. Safari efface au bout de 7 jours tout ce qu'une page écrit elle-même
+//    (localStorage, cookie JavaScript) ; un cookie posé par le SERVEUR tient plus d'un
+//    an. Sans lui, un client qui ne revient pas dans la semaine perdrait ses tampons.
+// 2. LE WALLET (Apple et Google), signé par WalletWallet. Inactif tant que le secret
+//    WALLETWALLET_KEY n'existe pas. Une panne du Wallet ne bloque JAMAIS un tampon.
+//
+// Pas de dossier api/ chez Vercel : le dossier du projet contient un espace, et Vercel
+// refuse alors tout le déploiement.
 const BASE = Deno.env.get("SUPABASE_URL")!;
 const CLE = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const WALLET = Deno.env.get("WALLETWALLET_KEY") || "";
+const SITE = "https://project-ynxry.vercel.app";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+// Rue Neuve : mêmes coordonnées que la météo de l'app.
+const LIEU = { latitude: 50.8528, longitude: 4.3548 };
+
+type Carte = { secret: string; tampons: number; wallet_serie: string | null; wallet_google: string | null };
 
 const rep = (statut: number, corps: unknown, cookie?: string) =>
   new Response(JSON.stringify(corps), {
@@ -16,22 +25,111 @@ const rep = (statut: number, corps: unknown, cookie?: string) =>
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) },
   });
 
+const base = (chemin: string, cle: string, options: RequestInit = {}) =>
+  fetch(BASE + "/rest/v1/" + chemin, {
+    ...options,
+    headers: { apikey: cle, Authorization: "Bearer " + cle, "Content-Type": "application/json", ...(options.headers || {}) },
+    signal: AbortSignal.timeout(8000),
+  });
+
+const majCarte = (secret: string, champs: Record<string, unknown>) =>
+  base("fidelite_cartes?secret=eq." + secret, SERVICE, { method: "PATCH", body: JSON.stringify(champs) });
+
+function contenu(c: Carte, r: { objectif: number; cadeau: string }) {
+  const pleine = c.tampons >= r.objectif;
+  const lien = `${SITE}/carte.html#c=${c.secret}`;
+  return {
+    organizationName: "Sekaï Corndogs",
+    description: "Carte de fidélité Sekaï Corndogs",
+    logoText: "Sekaï Corndogs",
+    colorPreset: "red",
+    barcodeValue: lien,
+    barcodeFormat: "QR",
+    primaryFields: [{ label: "TAMPONS", value: `${c.tampons} / ${r.objectif}`, changeMessage: "Tu as maintenant %@ tampons" }],
+    secondaryFields: [{ label: pleine ? "CADEAU À PRENDRE" : "CADEAU", value: r.cadeau }],
+    backFields: [
+      { label: "Ma carte", value: lien },
+      { label: "Adresse", value: "Rue Neuve, Bruxelles" },
+      { label: "Instagram", value: "@sekaicorndogs" },
+    ],
+    locations: [{ ...LIEU, relevantText: pleine ? "Ton cadeau t'attend chez Sekaï !" : `Sekaï est tout près : ${c.tampons} tampons sur ${r.objectif}` }],
+  };
+}
+
+/** Crée ou met à jour la carte Wallet. Le PUT remplace tout : on renvoie le corps entier. */
+async function synchroniser(secret: string) {
+  const [rc, rr] = await Promise.all([
+    base(`fidelite_cartes?secret=eq.${secret}&select=secret,tampons,wallet_serie,wallet_google`, SERVICE),
+    base("fidelite_reglages?id=eq.1&select=objectif,cadeau", SERVICE),
+  ]);
+  if (!rc.ok || !rr.ok) throw new Error("base");
+  const c: Carte | undefined = (await rc.json())[0];
+  if (!c) throw new Error("carte inconnue");
+  const r = (await rr.json())[0];
+  const x = await fetch("https://api.walletwallet.dev/api/passes" + (c.wallet_serie ? "/" + encodeURIComponent(c.wallet_serie) : ""), {
+    method: c.wallet_serie ? "PUT" : "POST",
+    headers: { Authorization: "Bearer " + WALLET, "Content-Type": "application/json" },
+    body: JSON.stringify(contenu(c, r)),
+    signal: AbortSignal.timeout(10000),
+  });
+  const texte = await x.text();
+  if (!x.ok) {
+    // Trace lisible en base : quota dépassé, champ réservé au plan payant…
+    await majCarte(secret, { wallet_a_jour: false, wallet_erreur: `${x.status} ${texte}`.slice(0, 300) });
+    throw new Error("wallet " + x.status);
+  }
+  let d: Record<string, string> = {};
+  try { d = JSON.parse(texte); } catch { /* réponse sans corps utile */ }
+  const google = d.googleSaveUrl || c.wallet_google;
+  await majCarte(secret, { wallet_serie: d.serialNumber || c.wallet_serie, wallet_google: google, wallet_a_jour: true, wallet_erreur: null });
+  return { apple: d.applePass, google, partage: d.shareUrl };
+}
+
+const https = (u?: string | null) => (u && u.startsWith("https://") ? u : null);
+
 Deno.serve(async (req) => {
+  const duCookie = (req.headers.get("cookie") || "").match(/(?:^|;\s*)sekai_carte=([^;]+)/)?.[1];
+  const cookie = duCookie && UUID.test(duCookie) ? duCookie : null;
+
+  // Bouton « Ajouter au Wallet » : une vraie navigation, car iOS n'ouvre la feuille
+  // Wallet que sur un fichier servi avec le bon type.
+  if (req.method === "GET") {
+    const vers = new URL(req.url).searchParams.get("wallet");
+    if (vers !== "apple" && vers !== "google") return rep(405, { erreur: "methode" });
+    const retour = (u: string) => new Response(null, { status: 302, headers: { Location: u, "Cache-Control": "no-store" } });
+    if (!WALLET || !cookie) return retour(SITE + "/carte.html");
+    try {
+      const w = await synchroniser(cookie);
+      if (vers === "google") return retour(https(w.google) || https(w.partage) || SITE + "/carte.html#w=panne");
+      if (w.apple) {
+        return new Response(Uint8Array.from(atob(w.apple), (c) => c.charCodeAt(0)), {
+          headers: { "Content-Type": "application/vnd.apple.pkpass", "Content-Disposition": 'attachment; filename="sekai.pkpass"', "Cache-Control": "no-store" },
+        });
+      }
+      return retour(https(w.partage) || SITE + "/carte.html#w=panne");
+    } catch {
+      return retour(SITE + "/carte.html#w=panne");
+    }
+  }
   if (req.method !== "POST") return rep(405, { erreur: "methode" });
+
   const { jeton, secret } = await req.json().catch(() => ({}));
-  const cookie = (req.headers.get("cookie") || "").match(/(?:^|;\s*)sekai_carte=([^;]+)/)?.[1];
   const s = [secret, cookie].find((x) => typeof x === "string" && UUID.test(x)) || null;
   const j = typeof jeton === "string" && /^[0-9a-f]{32}$/.test(jeton) ? jeton : jeton ? "invalide" : null;
   try {
-    const r = await fetch(BASE + "/rest/v1/rpc/fidelite_carte", {
-      method: "POST",
-      headers: { apikey: CLE, Authorization: "Bearer " + CLE, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_secret: s, p_jeton: j }),
-      signal: AbortSignal.timeout(8000),
-    });
+    const r = await base("rpc/fidelite_carte", CLE, { method: "POST", body: JSON.stringify({ p_secret: s, p_jeton: j }) });
     if (!r.ok) throw new Error("base " + r.status);
     const d = await r.json();
-    return rep(200, d, d.carte ? `sekai_carte=${d.carte.secret}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax` : undefined);
+    if (WALLET && d.carte && (d.resultat === "tampon" || d.resultat === "cadeau")) {
+      // Après la réponse : le client n'attend pas, et un échec est noté en base.
+      const maj = async () => {
+        const c = await base(`fidelite_cartes?secret=eq.${d.carte.secret}&select=wallet_serie`, SERVICE);
+        if (c.ok && (await c.json())[0]?.wallet_serie) await synchroniser(d.carte.secret);
+      };
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil(maj().catch(() => {}));
+    }
+    return rep(200, { ...d, wallet: !!WALLET }, d.carte ? `sekai_carte=${d.carte.secret}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax` : undefined);
   } catch {
     return rep(502, { erreur: "reseau" });
   }

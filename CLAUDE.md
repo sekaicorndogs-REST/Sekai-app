@@ -2706,10 +2706,17 @@ Règle par défaut, réglable dans l'app : **1 commande = 1 tampon, 10 = 1 cornd
 - ⚠️ Les fonctions vérifient id + mot de passe du compte, mais `users` est lisible par la
   clé anon : ce contrôle ne vaudra vraiment qu'après le chantier sécurité. Et quand les
   mots de passe seront hachés, **adapter `fidelite_staff()`**.
-- **Notification de proximité** (question du gérant, 22/12) : impossible depuis une page web.
-  Il faut une carte Apple Wallet / Google Wallet. Apple : la carte **apparaît** sur l'écran
-  verrouillé à ~100 m, sans alerte sonore (doc Apple), et exige un compte développeur
-  payant. Google : non vérifié (doc injoignable). Pas construit.
+- 🟡 **WALLET Apple + Google — codé le 22/12, INACTIF tant que le secret Supabase
+  `WALLETWALLET_KEY` n'existe pas** (demande du gérant : *« fais en wallet directement »*).
+  WalletWallet (walletwallet.dev) signe les deux cartes avec son propre certificat, ce qui
+  évite les 99 $/an d'Apple. Gratuit jusqu'à **1 000 créations + mises à jour par mois** ;
+  **chaque tampon d'une carte Wallet en consomme une**. Payant : 39 $/mois.
+  Carte visible sur l'écran verrouillé à ~100 m (Apple) ; Google envoie une alerte de
+  proximité, si le client a autorisé la position.
+  ⚠️ Écrit d'après des EXTRAITS de leur doc (site bloqué depuis Claude) : **jamais testé
+  avec leur vraie API**. À vérifier dès que la clé est posée : champ `locations` sur le
+  plan gratuit, réponse du PUT, `fidelite_cartes.wallet_erreur`.
+  Une panne ou un quota dépassé ne bloque jamais un tampon (c'est voulu).
 
 ### 🟢 L'onglet « Cagnotte » — le cash à déposer, ajouté le 07/12/2026
 

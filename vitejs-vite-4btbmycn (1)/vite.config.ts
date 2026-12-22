@@ -45,7 +45,7 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         // Ne jamais servir index.html en cache pour les requêtes vers l'API Supabase
-        navigateFallbackDenylist: [/^\/rest\//, /^\/auth\//],
+        navigateFallbackDenylist: [/^\/rest\//, /^\/auth\//, /^\/api\//],
         runtimeCaching: [
           {
             // Police Google (CSS)
