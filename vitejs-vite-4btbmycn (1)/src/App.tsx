@@ -4003,20 +4003,26 @@ export default function App() {
   }
 
   /**
-   * La fenêtre du cumul : du 1er du mois à HIER (la journée en cours n'est pas
-   * finie), et la même fenêtre 364 jours plus tôt. 364 = 52 semaines, donc les
+   * La fenêtre du cumul : du 1er du mois à HIER, ou à AUJOURD'HUI dès que le CA
+   * du soir est noté (c'est lui qui clôture la journée ; avant, elle n'est pas
+   * finie et fausserait l'écart), et la même fenêtre 364 jours plus tôt. 364 = 52 semaines, donc les
    * deux fenêtres portent exactement les mêmes jours de semaine (règle du 21/11).
    * Le 1er du mois, il n'y a encore rien : on montre le mois précédent entier.
    */
   function fenetreCumul() {
     const auj = new Date(); auj.setHours(12, 0, 0, 0);
-    const fin = new Date(auj); fin.setDate(auj.getDate() - 1);
+    const fin = new Date(auj); if (caDeclare[isoLocal(auj)] == null) fin.setDate(auj.getDate() - 1);
     const debut = new Date(fin.getFullYear(), fin.getMonth(), 1, 12);
     const recule = (d: Date) => { const x = new Date(d); x.setDate(d.getDate() - 364); return x; };
     // Les 7 derniers jours complets débordent sur le mois précédent en début de mois.
     const debut7 = new Date(fin); debut7.setDate(fin.getDate() - 6);
-    const debutLu = debut7 < debut ? debut7 : debut;
-    return { debut, fin, debutAvant: recule(debut), finAvant: recule(fin), debut7, debutLu, debutLuAvant: recule(debutLu), recule };
+    // Ce qu'on LIT ne dépend pas de la saisie : toujours jusqu'à aujourd'hui, pour
+    // que l'écran bascule à l'instant où le CA est noté, sans rechargement.
+    const hier = new Date(auj); hier.setDate(auj.getDate() - 1);
+    const mois = new Date(hier.getFullYear(), hier.getMonth(), 1, 12);
+    const sem = new Date(auj); sem.setDate(auj.getDate() - 7);
+    const debutLu = sem < mois ? sem : mois;
+    return { finLuAvant: recule(auj), debut, fin, debutAvant: recule(debut), finAvant: recule(fin), debut7, debutLu, debutLuAvant: recule(debutLu), recule };
   }
 
   /** Tout ce que montre l'Accueil. Chaque bloc échoue seul : un réseau instable
@@ -4033,7 +4039,7 @@ export default function App() {
       canSeeCagnotte ? ok(fetchCagnotte(), l => { setCagnotte(l); setCagSoirPret(true); }) : Promise.resolve(),
       ok(Promise.all([fetchDettes(), fetchCharges(), fetchRappels()]), ([d, c, r]) => { setDettes(d); setCharges(c); setRappels(r); }),
       ok(Promise.all([fetchCoches(isoLocal(c0)), fetchCoches(isoLocal(c1))]), ([x, y]) => setCochesAccueil([...x, ...y])),
-      ok(Promise.all([fetchBornesParJour(isoLocal(f.debutLu), getTodayDateStr()), fetchBornesParJour(isoLocal(f.debutLuAvant), isoLocal(f.finAvant))]),
+      ok(Promise.all([fetchBornesParJour(isoLocal(f.debutLu), getTodayDateStr()), fetchBornesParJour(isoLocal(f.debutLuAvant), isoLocal(f.finLuAvant))]),
         ([cette, avant]) => setBornesMois({ cette, avant })),
       ok(fetchHeuresJours("rue-neuve"), () => {}),
     ]);
@@ -4048,6 +4054,7 @@ export default function App() {
       setCaDeclare(p => ({ ...p, [date]: total }));
       setCaSoirMontant(""); setCaSoirDate("");
       flash("✅ CA enregistré");
+      loadAccueil();
     } catch { flash("❌ Pas enregistré, réessaie"); }
     finally { setCaSoirEnvoi(false); }
   }
@@ -11819,12 +11826,15 @@ A travaillé sans être au planning — qui a été remplacé ?
     const plus = (n: number) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return isoLocal(d); };
     const auj = plus(0);
 
-    // Cumul du mois jusqu'à hier
+    // Cumul du mois : jusqu'à hier, ou aujourd'hui si le CA du soir est noté
     const f = fenetreCumul();
-    const hierIso = isoLocal(f.fin);
+    const finIso = isoLocal(f.fin);
+    // Le chiffre du jour est relu chaque minute : il prime s'il est plus récent.
+    const cette = bornesMois ? { ...bornesMois.cette } : {};
+    if (directCaJour > (cette[auj]?.ca || 0)) cette[auj] = { ca: directCaJour, cmd: directCmdJour };
     const somme = (o: Record<string, { ca: number; cmd: number }>, debut: string, fin: string) =>
       Object.entries(o).filter(([j]) => j >= debut && j <= fin).reduce((a, [, v]) => ({ ca: a.ca + v.ca, cmd: a.cmd + v.cmd }), { ca: 0, cmd: 0 });
-    const cumul = bornesMois ? somme(bornesMois.cette, isoLocal(f.debut), hierIso) : null;
+    const cumul = bornesMois ? somme(cette, isoLocal(f.debut), finIso) : null;
     const cumulAvant = bornesMois ? somme(bornesMois.avant, isoLocal(f.debutAvant), isoLocal(f.finAvant)) : null;
     const ecart = cumul && cumulAvant && cumulAvant.ca > 0 ? cumul.ca - cumulAvant.ca : null;
 
@@ -11832,7 +11842,7 @@ A travaillé sans être au planning — qui a été remplacé ?
     // La semaine est le premier niveau où le signal dépasse le bruit d'une journée.
     const sept = bornesMois ? Array.from({ length: 7 }, (_, i) => {
       const d = new Date(f.debut7); d.setDate(d.getDate() + i);
-      return { iso: isoLocal(d), ca: bornesMois.cette[isoLocal(d)]?.ca || 0, avant: bornesMois.avant[isoLocal(f.recule(d))]?.ca || 0 };
+      return { iso: isoLocal(d), ca: cette[isoLocal(d)]?.ca || 0, avant: bornesMois.avant[isoLocal(f.recule(d))]?.ca || 0 };
     }) : [];
     const sept7 = sept.reduce((a, j) => a + j.ca, 0), sept7Avant = sept.reduce((a, j) => a + j.avant, 0);
     const maxSept = Math.max(1, ...sept.map(j => Math.max(j.ca, j.avant)));

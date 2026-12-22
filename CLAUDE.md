@@ -2651,7 +2651,7 @@ upsert sur `date`, note « Saisi dans l'app par … »). **Donc lire `ca_jour_de
 de lui réclamer un soir**, et ne jamais écraser un montant déjà présent sans le lui dire.
 La règle du cumul reste valable quand il donne le chiffre dans la conversation.
 
-🔴 **Le cumul de l'Accueil applique la règle du 21/11 tout seul** : du 1er à HIER, témoin
+🔴 **Le cumul de l'Accueil applique la règle du 21/11 tout seul** : du 1er à HIER (à AUJOURD'HUI dès que le CA du soir est noté, idem pour les 7 jours), témoin
 **à −364 jours** (52 semaines, donc mêmes jours de semaine), **aux bornes seules**. Il
 vient de la fonction Postgres **`bornes_par_jour(debut, fin)`**, qui gère les deux
 conventions d'heure. Ne pas la remplacer par un chargement de `ventes` (30 000 lignes).
