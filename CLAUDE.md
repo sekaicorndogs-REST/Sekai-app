@@ -2683,6 +2683,34 @@ conventions d'heure. Ne pas la remplacer par un chargement de `ventes` (30 000 l
 - Le bandeau « courses » est sur l'Accueil (admins) et le Stock (employés), jamais les deux.
 - Direct n'affiche plus « cash / Non payé / Kiosk », vrais sur 100 % des commandes.
 
+### 🟢 CARTE DE FIDÉLITÉ PAR QR — construite le 22/12/2026, EN PAUSE par défaut
+
+Demande du gérant. Coût nul, sans app à télécharger, sans nom ni numéro.
+**L'équipe affiche un QR à usage unique (3 min), le CLIENT le scanne** : pas de caméra à
+ouvrir côté comptoir, et un QR photographié ne ressert pas. Même geste pour le cadeau.
+Règle par défaut, réglable dans l'app : **1 commande = 1 tampon, 10 = 1 corndog offert**.
+⚠️ Ces valeurs sont une proposition de Claude, **pas encore validées par le gérant**.
+
+| Pièce | Rôle |
+|---|---|
+| `src/Fidelite.tsx` | écran équipe + réglages et chiffres (admins). Menu → Fidélité, et Accueil une fois lancée |
+| `carte.html` + `src/carte.ts` | page publique du client, FR/NL/EN, séparée de l'app de gestion |
+| `api/carte.js` | fonction Vercel, **uniquement pour le cookie** |
+| `fidelite_reglages / _cartes / _jetons` | tables **RLS activée sans policy, c'est voulu** : tout passe par les fonctions `fidelite_*` |
+
+- 🔴 **Le cookie doit être posé par le SERVEUR** : Safari efface à 7 jours ce qu'une page
+  écrit elle-même. Ne pas « simplifier » en localStorage.
+- 🔴 Le jeton est après le `#` : avec un `?`, le service worker des téléphones de l'équipe
+  servirait l'app de gestion à la place de la carte.
+- `carte.html` ne porte pas le manifeste PWA (plugin dans `vite.config.ts`).
+- ⚠️ Les fonctions vérifient id + mot de passe du compte, mais `users` est lisible par la
+  clé anon : ce contrôle ne vaudra vraiment qu'après le chantier sécurité. Et quand les
+  mots de passe seront hachés, **adapter `fidelite_staff()`**.
+- **Notification de proximité** (question du gérant, 22/12) : impossible depuis une page web.
+  Il faut une carte Apple Wallet / Google Wallet. Apple : la carte **apparaît** sur l'écran
+  verrouillé à ~100 m, sans alerte sonore (doc Apple), et exige un compte développeur
+  payant. Google : non vérifié (doc injoignable). Pas construit.
+
 ### 🟢 L'onglet « Cagnotte » — le cash à déposer, ajouté le 07/12/2026
 
 **Demande du gérant.** Finances → **Cagnotte**, réservé à **Abdel et Mohammed** (il

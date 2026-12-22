@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Package, Calendar, CreditCard, Users, UserCircle, ArrowLeft, RefreshCw, AlertTriangle, AlertCircle, CheckCircle, Pencil, Save, Eye, EyeOff, Check, Lock, User, ArrowRight, Trash2, Plus, ChevronRight, Settings, LogOut, Shield, Star, ListChecks, FileText, Wallet, Target, Lightbulb, Banknote, Receipt, PartyPopper, Utensils, Heart, TrendingUp, Coins, PiggyBank, HandCoins, Percent, Moon, Clock, Box, Home, X, BarChart3, Wrench, Radio, CalendarDays, LayoutGrid, ShoppingCart } from "lucide-react";
+import { Package, Calendar, CreditCard, Users, UserCircle, ArrowLeft, RefreshCw, AlertTriangle, AlertCircle, CheckCircle, Pencil, Save, Eye, EyeOff, Check, Lock, User, ArrowRight, Trash2, Plus, ChevronRight, Settings, LogOut, Shield, Star, ListChecks, FileText, Wallet, Target, Lightbulb, Banknote, Receipt, PartyPopper, Utensils, Heart, TrendingUp, Coins, PiggyBank, HandCoins, Percent, Moon, Clock, Box, Home, X, BarChart3, Wrench, Radio, CalendarDays, LayoutGrid, ShoppingCart, Gift } from "lucide-react";
 import { computeIndicateurs, detteActive, masseColor as calcMasseColor, masseLabel as calcMasseLabel } from "./finances";
 import { RealtimeClient } from "@supabase/realtime-js";
+import { Fidelite } from "./Fidelite";
 
 const SUPABASE_URL = "https://ldpxgfgcnlzktaymtnwd.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxkcHhnZmdjbmx6a3RheW10bndkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYxOTgyMTAsImV4cCI6MjA5MTc3NDIxMH0.N_yUwjRvBM9rfxu0Xj-FCCGJ9eJ3UomPZdcUYAb8B8s";
@@ -569,6 +570,13 @@ async function upsertCaJour(date: string, total: number, note?: string) {
     body: JSON.stringify({ date, ca_total: total, ...(note ? { note } : {}) }),
   });
   if (!res.ok) throw new Error(await res.text());
+}
+
+/** Appel d'une fonction de la base. */
+async function rpc(nom: string, corps: any) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${nom}`, { method: "POST", headers: HEADERS, body: JSON.stringify(corps) });
+  if (!res.ok) throw new Error(nom);
+  return res.json();
 }
 
 /** CA bornes par jour, agrégé en base (fonction `bornes_par_jour`). */
@@ -1792,6 +1800,7 @@ export default function App() {
   const [cochesAccueil, setCochesAccueil] = useState<any[]>([]);
   const [jourCharge, setJourCharge] = useState(false);
   const [premiereCmd, setPremiereCmd] = useState<Date | null>(null);
+  const [fideliteActive, setFideliteActive] = useState(false);
   const [heuresChargees, setHeuresChargees] = useState(false);
   const [noteDate, setNoteDate] = useState("");
   const [noteHeures, setNoteHeures] = useState("");
@@ -4047,6 +4056,7 @@ export default function App() {
   // chiffre du jour toutes les minutes.
   useEffect(() => {
     if (page !== "accueil" || !currentUser || currentUser.role === "tablette") return;
+    rpc("fidelite_reglages_lire", {}).then(x => setFideliteActive(!!x?.actif)).catch(() => { /* la carte reste masquée */ });
     if (!isAdmin) {
       const charger = () => { if (!document.hidden) { fetchHeuresJours("rue-neuve"); rafraichirMonCompte(); } };
       charger();
@@ -4784,7 +4794,7 @@ export default function App() {
         { id: "profil", label: "Profil", Icon: UserCircle },
       ]).map(tab => {
         const ici = page === "fermetures" ? "horaires"
-          : !isAdmin ? page
+          : !isAdmin ? (page === "fidelite" ? "accueil" : page)
           : ["accueil", "stock", "horaires", "apayer"].includes(page) ? page : "menu";
         const actif = ici === tab.id;
         return (
@@ -11051,6 +11061,16 @@ A travaillé sans être au planning — qui a été remplacé ?
     );
   }
 
+  // ── FIDÉLITÉ (toute l'équipe) ──────────────────────────────
+  if (page === "fidelite") return (
+    <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
+      {messageToast}
+      <EnTete Icon={Gift} titre="Carte de fidélité" retour={() => allerA("accueil")} />
+      <Fidelite user={currentUser} isAdmin={isAdmin} rpc={rpc} flash={flash} onReglages={x => setFideliteActive(!!x.actif)} />
+      <BottomNav />
+    </div>
+  );
+
   // ── PROFIL ─────────────────────────────────────────────────
   if (page === "profil") return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "5rem" }}>
@@ -11975,6 +11995,14 @@ A travaillé sans être au planning — qui a été remplacé ?
             );
           })()}
 
+          {fideliteActive && (
+            <button onClick={() => allerA("fidelite")} style={{ ...CARTE, cursor: "pointer", display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <Gift size={19} color="#e8213a" style={{ flexShrink: 0 }} />
+              <span style={{ flex: 1 }}><b style={{ fontSize: "0.9rem" }}>Carte de fidélité</b><span style={{ display: "block", fontSize: "0.78rem", color: "#8a6238" }}>Donner un tampon ou le cadeau</span></span>
+              <ChevronRight size={16} />
+            </button>
+          )}
+
           {/* Le mois contre l'an passé */}
           {cumul && cumul.ca > 0 && (
             <button onClick={() => allerA("finances", financesEnMaintenance ? undefined : "resume", "stats")} style={{ ...CARTE, cursor: "pointer" }}>
@@ -12148,6 +12176,14 @@ A travaillé sans être au planning — qui a été remplacé ?
               </>)}
           </button>
 
+          {fideliteActive && (
+            <button onClick={() => allerA("fidelite")} style={{ ...CARTE, cursor: "pointer", display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <Gift size={19} color="#e8213a" style={{ flexShrink: 0 }} />
+              <span style={{ flex: 1 }}><b style={{ fontSize: "0.9rem" }}>Carte de fidélité</b><span style={{ display: "block", fontSize: "0.78rem", color: "#8a6238" }}>Donner un tampon ou le cadeau</span></span>
+              <ChevronRight size={16} />
+            </button>
+          )}
+
           {aVenir.length > 1 && (
             <div style={CARTE}>
               <div style={titre}><CalendarDays size={15} color="#e8213a" /> Ensuite</div>
@@ -12224,6 +12260,7 @@ A travaillé sans être au planning — qui a été remplacé ?
         [Radio, "En direct", "Ce qui sort des bornes", () => allerA("direct")],
         ...(financesEnMaintenance ? [] : [[BarChart3, "Statistiques", "Mois, jours, produits", () => allerA("finances", "resume", "stats")] as any]),
         [CalendarDays, "La semaine", "Prévision et météo", () => allerA("horaires", "week")],
+        [Gift, "Fidélité", "Tampons et cadeaux", () => allerA("fidelite")],
         [Utensils, "Carte", "Prix, recettes, marges", () => allerA("finances", "carte")],
       ] },
       { nom: "Argent", liens: [

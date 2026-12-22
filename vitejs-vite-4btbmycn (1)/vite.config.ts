@@ -81,9 +81,21 @@ export default defineConfig({
         enabled: false,
       },
     }),
+    // La carte du client ne doit PAS porter le manifeste de l'app de gestion : sinon
+    // « Ajouter à l'écran d'accueil » lui installerait l'app de l'équipe.
+    {
+      name: 'carte-sans-manifeste',
+      enforce: 'post' as const,
+      transformIndexHtml: {
+        order: 'post' as const,
+        handler: (html: string, ctx: { filename: string }) =>
+          ctx.filename.endsWith('carte.html') ? html.replace(/<link rel="manifest"[^>]*>/, '') : html,
+      },
+    },
   ],
   build: {
     rollupOptions: {
+      input: { app: 'index.html', carte: 'carte.html' },
       output: {
         // Sépare les librairies (React, icônes) dans un chunk mis en cache à part :
         // il ne change pas quand le code de l'app évolue → chargements suivants plus rapides.

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#faebd7" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Ma carte Sekaï</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'" />
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #faebd7; color: #3d1a0a; font-family: Poppins, -apple-system, 'Segoe UI', sans-serif; }
+      main { max-width: 430px; min-height: 100svh; margin: 0 auto; padding: 1.4rem 1.1rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; text-align: center; }
+      h1 { font-size: 1.35rem; margin: 0; }
+      .carte { width: 100%; background: #e8213a; color: #fff; border-radius: 22px; padding: 1.2rem 1rem 1.3rem; }
+      .carte.pleine { background: #1f6e42; }
+      .compte { font-size: 1.6rem; font-weight: 800; line-height: 1.2; }
+      .sous { font-size: .95rem; margin-top: .15rem; }
+      .grille { display: grid; grid-template-columns: repeat(5, 1fr); gap: .55rem; margin-top: 1rem; }
+      .t { aspect-ratio: 1; border-radius: 50%; border: 2px dashed #ffffff80; display: grid; place-items: center; font-weight: 700; font-size: .95rem; color: #ffffffd0; }
+      .t.ok { background: #fff8f0; border: 2px solid #fff8f0; }
+      .t.ok img { width: 78%; height: 78%; object-fit: contain; }
+      .t.neuf { animation: pop .5s cubic-bezier(.2,1.6,.4,1) both; }
+      @keyframes pop { from { transform: scale(.2); opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .t.neuf { animation: none; } }
+      .msg { width: 100%; border-radius: 14px; padding: .8rem 1rem; font-weight: 600; background: #fff; }
+      .msg.bien { background: #e5f6ea; color: #1f6e42; }
+      .msg.non { background: #fff4d6; color: #8a4b00; }
+      button { font: inherit; font-weight: 700; border: 1.5px solid #e8c9a0; background: #fff8f0; color: #3d1a0a; border-radius: 14px; padding: .8rem 1.2rem; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #3d1a0a; outline-offset: 2px; }
+      .petit { font-size: .82rem; color: #7a5530; line-height: 1.5; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/logo-sekai.png" alt="Sekaï Corndogs" width="110" height="112" style="object-fit: contain" />
+      <h1 id="titre"></h1>
+      <div id="app" aria-live="polite" style="width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1rem"></div>
+    </main>
+    <script type="module" src="/src/carte.ts"></script>
+  </body>
+</html>
