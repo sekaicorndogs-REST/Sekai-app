@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Package, Calendar, CreditCard, Users, UserCircle, ArrowLeft, RefreshCw, AlertTriangle, AlertCircle, CheckCircle, Pencil, Save, Eye, EyeOff, Check, Lock, User, ArrowRight, Trash2, Plus, ChevronRight, Settings, LogOut, Shield, Star, ListChecks, FileText, Wallet, Target, Lightbulb, Banknote, Receipt, PartyPopper, Utensils, Heart, TrendingUp, Coins, PiggyBank, HandCoins, Percent, Moon, Clock, Box, Home, X, BarChart3, Wrench, Radio, CalendarDays } from "lucide-react";
+import { Package, Calendar, CreditCard, Users, UserCircle, ArrowLeft, RefreshCw, AlertTriangle, AlertCircle, CheckCircle, Pencil, Save, Eye, EyeOff, Check, Lock, User, ArrowRight, Trash2, Plus, ChevronRight, Settings, LogOut, Shield, Star, ListChecks, FileText, Wallet, Target, Lightbulb, Banknote, Receipt, PartyPopper, Utensils, Heart, TrendingUp, Coins, PiggyBank, HandCoins, Percent, Moon, Clock, Box, Home, X, BarChart3, Wrench, Radio, CalendarDays, LayoutGrid, ShoppingCart } from "lucide-react";
 import { computeIndicateurs, masseColor as calcMasseColor, masseLabel as calcMasseLabel } from "./finances";
 import { RealtimeClient } from "@supabase/realtime-js";
 
@@ -11,6 +11,25 @@ const HEADERS = {
   "Authorization": `Bearer ${SUPABASE_KEY}`,
   "Prefer": "return=representation"
 };
+
+/** En-tête commun à tous les écrans : même fond, même titre, mêmes boutons. */
+function EnTete({ Icon, titre, sous, retour, actions, children }: any) {
+  return (
+    <div style={{ background: "#fff8f0", padding: "0.85rem 1.1rem", borderBottom: "1.5px solid #f0d8b8", position: "sticky", top: 0, zIndex: 30, fontFamily: "'Poppins', sans-serif" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", minHeight: "2.1rem" }}>
+        {retour && <button onClick={retour} aria-label="Retour" style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "10px", width: "2.1rem", height: "2.1rem", padding: 0, cursor: "pointer", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}><ArrowLeft size={18} /></button>}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 style={{ color: "#e8213a", fontSize: "1.1rem", margin: 0, fontWeight: "bold", display: "flex", alignItems: "center", gap: "7px" }}>{Icon && <Icon size={19} style={{ flexShrink: 0 }} />} {titre}</h1>
+          {sous && <div style={{ color: "#8a6238", fontSize: "0.74rem", marginTop: "0.1rem" }}>{sous}</div>}
+        </div>
+        {actions && <div style={{ display: "flex", gap: "0.4rem", flexShrink: 0, alignItems: "center" }}>{actions}</div>}
+      </div>
+      {children && <div style={{ marginTop: "0.65rem" }}>{children}</div>}
+    </div>
+  );
+}
+const BTN_ENTETE: React.CSSProperties = { background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#8a6238", borderRadius: "10px", height: "2.1rem", padding: "0 0.65rem", cursor: "pointer", fontSize: "0.8rem", fontWeight: 600, fontFamily: "'Poppins', sans-serif", display: "flex", alignItems: "center", gap: "5px", whiteSpace: "nowrap" };
+const pastille = (actif: boolean): React.CSSProperties => ({ background: actif ? "#e8213a" : "#fff", color: actif ? "#fff" : "#8a6238", border: `1px solid ${actif ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0, display: "flex", alignItems: "center", gap: "5px" });
 
 const RESTAURANTS = [
   { id: "rue-neuve", name: "Sekai Corndogs", subtitle: "Rue Neuve", Icon: Home },
@@ -160,7 +179,7 @@ const PALETTE_EMP = [
 ];
 function couleurEmploye(nom: string): string {
   const n = (nom || "").trim().toLowerCase();
-  if (!n) return "#a07848";
+  if (!n) return "#8a6238";
   let h = 0;
   for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
   return PALETTE_EMP[h % PALETTE_EMP.length];
@@ -540,6 +559,29 @@ async function fetchCaJourDeclare() {
   return out;
 }
 
+/** Enregistre le CA du soir. La date est unique en base : réencoder un jour le
+ *  CORRIGE au lieu d'ajouter une ligne. La note n'est envoyée qu'à la création,
+ *  pour ne pas écraser ce qui a été noté sur une journée particulière. */
+async function upsertCaJour(date: string, total: number, note?: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/ca_jour_declare?on_conflict=date`, {
+    method: "POST",
+    headers: { ...HEADERS, Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ date, ca_total: total, ...(note ? { note } : {}) }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+/** CA bornes par jour, agrégé en base (fonction `bornes_par_jour`). */
+async function fetchBornesParJour(debut: string, fin: string): Promise<Record<string, { ca: number; cmd: number }>> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/bornes_par_jour`, {
+    method: "POST", headers: HEADERS, body: JSON.stringify({ debut, fin }),
+  });
+  if (!res.ok) throw new Error("Fetch bornes_par_jour failed");
+  const out: Record<string, { ca: number; cmd: number }> = {};
+  (await res.json()).forEach((l: any) => { out[String(l.jour).slice(0, 10)] = { ca: parseFloat(l.ca) || 0, cmd: Number(l.cmd) || 0 }; });
+  return out;
+}
+
 async function fetchVentesProduits() {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/ventes_produits?select=*`, { headers: HEADERS });
   if (!res.ok) throw new Error("Fetch ventes_produits failed");
@@ -882,15 +924,15 @@ function QrVirement({ cible }: { cible: { nom: string; iban: string; montant: nu
     <div style={{ background: "#fff", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.9rem", marginTop: "0.6rem", textAlign: "center" as const }}>
       {svg
         ? <div style={{ width: "200px", margin: "0 auto" }} dangerouslySetInnerHTML={{ __html: svg }} />
-        : <div style={{ color: "#a07848", fontSize: "0.8rem", padding: "2rem 0" }}>Génération du QR…</div>}
+        : <div style={{ color: "#8a6238", fontSize: "0.8rem", padding: "2rem 0" }}>Génération du QR…</div>}
       <div style={{ color: "#3d1a0a", fontSize: "0.82rem", fontWeight: 700, marginTop: "0.5rem" }}>
         {cible.montant.toLocaleString("fr-BE", { minimumFractionDigits: 2 })} € · {cible.nom}
       </div>
-      <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.25rem", wordBreak: "break-all" as const }}>
+      <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.25rem", wordBreak: "break-all" as const }}>
         {ibanLisible}
         {cible.communication && <><br />{cible.communication}</>}
       </div>
-      <div style={{ color: "#c8a878", fontSize: "0.62rem", marginTop: "0.4rem", lineHeight: 1.45 }}>
+      <div style={{ color: "#94703f", fontSize: "0.62rem", marginTop: "0.4rem", lineHeight: 1.45 }}>
         Scanne ce code depuis ton app bancaire : le virement s'ouvre déjà rempli.
         Rien n'est payé depuis cette app.
       </div>
@@ -1174,6 +1216,53 @@ function dateDansCycle(debut: Date, j: number): Date {
   const d = new Date(debut.getFullYear(), mois, j);
   if (d.getMonth() !== ((mois % 12) + 12) % 12) d.setDate(0);
   return d;
+}
+
+type LigneAPayer = { cle: string; nom: string; montant: number; date: Date | null;
+                     detail: string; famille: "dette" | "rappel" | "charge" };
+
+/** Tout ce qui est à payer dans le cycle ouvert le `debut`. Une seule liste, lue
+ *  par l'écran « À payer » ET par l'Accueil : deux calculs finiraient par diverger. */
+function lignesDuCycle(debut: Date, dettes: any[], rappels: any[], charges: any[]): LigneAPayer[] {
+  const lignes: LigneAPayer[] = [];
+
+  // Dettes : seules celles qui ont un jour ET une mensualité.
+  dettes.filter(d => d.statut !== "regle" && parseFloat(d.montant_restant) > 0
+                  && d.jour_echeance && d.mensualite)
+    .forEach(d => lignes.push({
+      cle: `dette-${d.id}`, nom: d.nom, montant: parseFloat(d.mensualite),
+      date: dateDansCycle(debut, parseInt(d.jour_echeance, 10)),
+      detail: "Dette", famille: "dette",
+    }));
+
+  // Rappels : au trimestre, la ligne n'apparaît que si le dernier mois
+  // du trimestre tombe DANS ce cycle. Sinon on la paierait tous les mois.
+  rappels.forEach((r: any) => {
+    const j = parseInt(r.jour_echeance, 10);
+    if (!j || !r.montant) return;
+    const d = dateDansCycle(debut, j);
+    if (r.periodicite === "trimestriel" && d.getMonth() % 3 !== 2) return;
+    if (r.periodicite === "trimestriel_debut" && d.getMonth() % 3 !== 0) return;
+    lignes.push({
+      cle: `rappel-${r.id}`, nom: r.nom, montant: parseFloat(r.montant), date: d,
+      detail: r.periodicite === "mensuel" ? "Rappel" : "Trimestriel", famille: "rappel",
+    });
+  });
+
+  // 🔴 Une charge « couverte par un rappel » (cotisations, comptable, TVA)
+  // est volontairement ABSENTE d'ici : son vrai paiement est le rappel
+  // trimestriel ci-dessus. Elle reste dans finances_charges, donc dans le
+  // total des charges et le seuil de rentabilité — c'est seulement le
+  // double comptage de cet écran qu'on supprime.
+  // `masque_apayer` sort ce qui se paie en direct au fil de l'eau — les
+  // courses, réglées à chaque passage. Ce n'est pas un paiement mensuel
+  // qu'on peut oublier, donc une case à cocher n'a aucun sens dessus.
+  charges.filter((c: any) => !c.couvert_par_rappel && !c.masque_apayer).forEach((c: any) => lignes.push({
+    cle: `charge-${c.id}`, nom: c.nom, montant: parseFloat(c.montant) || 0,
+    date: c.jour_echeance ? dateDansCycle(debut, parseInt(c.jour_echeance, 10)) : null,
+    detail: c.jour_echeance ? "Charge" : "Charge sans date", famille: "charge",
+  }));
+  return lignes;
 }
 
 async function fetchCoches(periode: string) {
@@ -1686,7 +1775,7 @@ function PavSignature({ onChange }: { onChange: (dataUrl: string | null) => void
       <canvas ref={ref}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
         style={{ width: "100%", height: "150px", background: "#fff", border: "1.5px dashed #c8a878", borderRadius: "12px", touchAction: "none", cursor: "crosshair" }} />
-      <button onClick={effacer} style={{ alignSelf: "flex-start", background: "none", border: "none", color: "#a07848", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", textDecoration: "underline", padding: 0 }}>Effacer</button>
+      <button onClick={effacer} style={{ alignSelf: "flex-start", background: "none", border: "none", color: "#8a6238", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", textDecoration: "underline", padding: 0 }}>Effacer</button>
     </div>
   );
 }
@@ -1697,7 +1786,15 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
-  const [page, setPage] = useState("stock");
+  // "accueil" = vue du jour (admins). Pour un employé, aucune page de ce nom :
+  // l'écran retombe sur le Stock, son écran de travail.
+  const [page, setPage] = useState("accueil");
+  const [bornesMois, setBornesMois] = useState<{ cette: Record<string, { ca: number; cmd: number }>; avant: Record<string, { ca: number; cmd: number }> } | null>(null);
+  const [cochesAccueil, setCochesAccueil] = useState<any[]>([]);
+  const [jourCharge, setJourCharge] = useState(false);
+  const [caSoirDate, setCaSoirDate] = useState("");
+  const [caSoirMontant, setCaSoirMontant] = useState("");
+  const [caSoirEnvoi, setCaSoirEnvoi] = useState(false);
   const [restaurant, setRestaurant] = useState(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -2029,10 +2126,7 @@ export default function App() {
       try {
         const user = JSON.parse(saved);
         setCurrentUser(user);
-        if (user.role === "employe" && user.restaurant_id) {
-          const resto = RESTAURANTS.find(r => r.id === user.restaurant_id);
-          if (resto) { setRestaurant(resto); loadData(resto); }
-        }
+        ouvrirRestoDe(user);
         // Précharger les horaires en arrière-plan
         fetchHoraires("rue-neuve");
         loadEventWorkers();
@@ -2117,6 +2211,14 @@ export default function App() {
   const inputStyle: React.CSSProperties = { background: "#fff8f0", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.9rem 1.2rem", borderRadius: "12px", fontSize: "1rem", width: "100%", fontFamily: "'Poppins', sans-serif", outline: "none", boxSizing: "border-box" };
   const btnPrimary: React.CSSProperties = { background: "#e8213a", color: "#ffffff", border: "none", padding: "0.9rem", borderRadius: "14px", fontSize: "1rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer", width: "100%" };
 
+  /** Rue Neuve par défaut : les deux « Event » sont des kits de camionnette, on
+   *  les choisit dans l'en-tête du Stock. Plus d'écran « Quel point de vente ? ». */
+  function ouvrirRestoDe(user: any) {
+    if (user.role === "tablette") return;
+    const resto = (user.role === "employe" && RESTAURANTS.find(r => r.id === user.restaurant_id)) || RESTAURANTS[0];
+    setRestaurant(resto); loadData(resto);
+  }
+
   async function handleLogin() {
     if (!loginPrenom.trim() || !loginPassword.trim()) return;
     setLoginLoading(true); setLoginError("");
@@ -2129,10 +2231,7 @@ export default function App() {
       } else {
         localStorage.removeItem("sekai_user");
       }
-      if (user.role === "employe" && user.restaurant_id) {
-        const resto = RESTAURANTS.find(r => r.id === user.restaurant_id);
-        if (resto) { setRestaurant(resto); loadData(resto); }
-      }
+      ouvrirRestoDe(user);
       // Précharger les horaires en arrière-plan
       fetchHoraires("rue-neuve");
         loadEventWorkers();
@@ -2144,7 +2243,7 @@ export default function App() {
   function handleLogout() {
     localStorage.removeItem("sekai_user");
     setCurrentUser(null); setRestaurant(null); setItems([]);
-    setActiveStore(null); setPage("stock"); setLoginPrenom(""); setLoginPassword("");
+    setActiveStore(null); setPage("accueil"); setLoginPrenom(""); setLoginPassword("");
   }
 
   async function loadData(resto) {
@@ -3869,6 +3968,124 @@ export default function App() {
     };
   }
 
+  /** Le chiffre du jour aux bornes, depuis `ventes`, la table de référence. */
+  async function chargerJour() {
+    const jour = getTodayDateStr();
+    const rv = await fetch(`${SUPABASE_URL}/rest/v1/ventes?select=prix&date_commande=gte.${jour}T00:00:00&date_commande=lte.${jour}T23:59:59`, { headers: HEADERS });
+    if (!rv.ok) throw new Error("ventes du jour");
+    const v = await rv.json();
+    setDirectCaJour(v.reduce((t: number, x: any) => t + (parseFloat(x.prix) || 0), 0));
+    setDirectCmdJour(v.length);
+    setJourCharge(true);
+    // La courbe ne bouge pas d'une heure à l'autre : on ne la charge qu'une fois.
+    // Un échec est silencieux — le nowcast disparaît, l'écran reste utilisable.
+    if (!courbe) { try { setCourbe(await fetchCourbeJournee()); } catch { /* sans nowcast */ } }
+  }
+
+  /**
+   * La fenêtre du cumul : du 1er du mois à HIER (la journée en cours n'est pas
+   * finie), et la même fenêtre 364 jours plus tôt. 364 = 52 semaines, donc les
+   * deux fenêtres portent exactement les mêmes jours de semaine (règle du 21/11).
+   * Le 1er du mois, il n'y a encore rien : on montre le mois précédent entier.
+   */
+  function fenetreCumul() {
+    const auj = new Date(); auj.setHours(12, 0, 0, 0);
+    const fin = new Date(auj); fin.setDate(auj.getDate() - 1);
+    const debut = new Date(fin.getFullYear(), fin.getMonth(), 1, 12);
+    const recule = (d: Date) => { const x = new Date(d); x.setDate(d.getDate() - 364); return x; };
+    return { debut, fin, debutAvant: recule(debut), finAvant: recule(fin) };
+  }
+
+  /** Tout ce que montre l'Accueil. Chaque bloc échoue seul : un réseau instable
+   *  masque une carte, jamais l'écran. */
+  async function loadAccueil() {
+    const f = fenetreCumul();
+    const c0 = debutCycle(new Date());
+    const c1 = new Date(c0.getFullYear(), c0.getMonth() + 1, 11);
+    const ok = <T,>(p: Promise<T>, apply: (v: T) => void) => p.then(apply).catch(() => { /* la carte reste masquée */ });
+    await Promise.allSettled([
+      ok(chargerJour(), () => {}),
+      ok(fetchCaJourDeclare(), setCaDeclare),
+      ok(fetchJoursSpeciaux(), setJoursSpeciaux),
+      ok(Promise.all([fetchDettes(), fetchCharges(), fetchRappels()]), ([d, c, r]) => { setDettes(d); setCharges(c); setRappels(r); }),
+      ok(Promise.all([fetchCoches(isoLocal(c0)), fetchCoches(isoLocal(c1))]), ([x, y]) => setCochesAccueil([...x, ...y])),
+      ok(Promise.all([fetchBornesParJour(isoLocal(f.debut), getTodayDateStr()), fetchBornesParJour(isoLocal(f.debutAvant), isoLocal(f.finAvant))]),
+        ([cette, avant]) => setBornesMois({ cette, avant })),
+      ok(fetchHeuresJours("rue-neuve"), () => {}),
+    ]);
+  }
+
+  async function enregistrerCaSoir(date: string) {
+    const total = parseFloat(caSoirMontant.replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(total) || total < 0) { flash("❌ Montant invalide"); return; }
+    setCaSoirEnvoi(true);
+    try {
+      await upsertCaJour(date, total, caDeclare[date] == null ? `Saisi dans l'app par ${currentUser?.prenom}` : undefined);
+      setCaDeclare(p => ({ ...p, [date]: total }));
+      setCaSoirMontant(""); setCaSoirDate("");
+      flash("✅ CA enregistré");
+    } catch { flash("❌ Pas enregistré, réessaie"); }
+    finally { setCaSoirEnvoi(false); }
+  }
+
+  // L'Accueil se rafraîchit à l'ouverture, au retour au premier plan, et le
+  // chiffre du jour toutes les minutes.
+  useEffect(() => {
+    if (page !== "accueil" || !isAdmin) return;
+    loadAccueil();
+    const t = setInterval(() => { if (!document.hidden) chargerJour().catch(() => {}); }, 60000);
+    const visible = () => { if (!document.hidden) loadAccueil(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", visible); };
+  }, [page, currentUser?.id]);
+
+  // Amène l'onglet actif dans la partie visible d'une rangée qui défile.
+  useEffect(() => {
+    document.querySelector('[data-actif="1"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [page, financesView, resumeSection, horaireView]);
+
+  /**
+   * Le SEUL chemin pour changer d'écran : il porte aussi les chargements. Avant,
+   * chaque bouton recopiait les siens, et un raccourci oubliait une requête.
+   */
+  function allerA(dest: string, vue?: string, section?: string) {
+    const admin = () => { if (isAdmin && !allUsers.length) loadUsers(); };
+    window.scrollTo(0, 0);
+    if (dest === "accueil" && restaurant?.id !== RESTAURANTS[0].id) { setRestaurant(RESTAURANTS[0]); setActiveStore(null); loadData(RESTAURANTS[0]); }
+    if (dest === "stock") { setShowAlerts(vue === "alertes"); setActiveStore(null); setEditingId(null); setAddMode(false); }
+    if (dest === "horaires") {
+      if (vue === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); return; }
+      const v = vue || horaireView;
+      setHoraireView(v);
+      if (!horaires.length) fetchHoraires(horaireRestaurant);
+      fetchHeuresJours(horaireRestaurant);
+      admin();
+      if (v === "suivi") loadAmendes();
+      if (v === "events") loadEventWorkers();
+      if (v === "week") {
+        if (!ventes.length) loadVentes();
+        // La météo est un bonus : ni son absence ni son archivage ne cassent l'écran.
+        fetchMeteo().then(m => { setMeteo(m); enregistrerMeteo(m).catch(() => {}); }).catch(() => {});
+      }
+    }
+    if (dest === "finances") {
+      const v = vue || (financesEnMaintenance ? "sorties" : "resume");
+      setFinancesView(v as any);
+      if (v === "resume") { setResumeSection(section || "essentiel"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance && !ventes.length) loadVentes(); }
+      if (v === "sorties") loadFinances();
+      if (v === "taches") loadTodoTaches();
+      if (v === "maroc") loadMaroc();
+      if (v === "cagnotte") loadCagnotte();
+      if (v === "carte") loadMenu();
+      if (v === "event") { setEventView("historique"); setShowEventForm(false); loadEvents(); }
+    }
+    if (dest === "apayer") { setFinancesView("apayer"); setCycleOffset(0); loadFinances(); loadCoches(isoLocal(debutCycle(new Date()))); }
+    if (dest === "paie") { loadFichesPaie(); loadUsers(); }
+    if (dest === "dossiers" || dest === "comptes") loadUsers();
+    if (dest === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); rafraichirMonCompte(); admin(); }
+    setPage(dest);
+  }
+
   async function loadDirect() {
     setDirectLoading(true);
     try {
@@ -3882,12 +4099,8 @@ export default function App() {
         setDirectLignes(rl.ok ? await rl.json() : []);
       } else setDirectLignes([]);
 
-      // Le chiffre du jour aux bornes vient de `ventes`, la table de référence.
       const jour = getTodayDateStr();
-      const rv = await fetch(`${SUPABASE_URL}/rest/v1/ventes?select=prix&date_commande=gte.${jour}T00:00:00&date_commande=lte.${jour}T23:59:59`, { headers: HEADERS });
-      const v = rv.ok ? await rv.json() : [];
-      setDirectCaJour(v.reduce((t: number, x: any) => t + (parseFloat(x.prix) || 0), 0));
-      setDirectCmdJour(v.length);
+      await chargerJour();
 
       // Les menus du jour, comptés sur TOUTES les lignes de la journée — pas sur les
       // 60 commandes affichées, qui ne suffiraient plus dès qu'un samedi sera chargé.
@@ -3914,9 +4127,6 @@ export default function App() {
         ? plats.reduce((t: number, c: any) => t + (parseFloat(c.total) || 0), 0) / plats.length
         : null);
       setDirectMaj(new Date());
-      // La courbe ne bouge pas d'une heure à l'autre : on ne la charge qu'une fois.
-      // Un échec est silencieux — le nowcast disparaît, l'écran reste utilisable.
-      if (!courbe) { try { setCourbe(await fetchCourbeJournee()); } catch { /* sans nowcast */ } }
     } catch { /* on garde l'affichage précédent plutôt que de vider l'écran */ }
     setDirectLoading(false);
   }
@@ -4515,36 +4725,48 @@ export default function App() {
 
   const BottomNav = () => (currentUser && currentUser.role !== "tablette") ? (
     <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#fff8f0", borderTop: "1.5px solid #f0d8b8", display: "flex", zIndex: 40, paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-      {[
-        { id: "stock", label: "Stock", icon: "stock", adminOnly: false },
-        { id: "horaires", label: "Horaires", icon: "horaires", adminOnly: false },
-        // 🔴 Réservé aux admins depuis le 12/11/2026, à la demande du gérant.
-        // Il était volontairement ouvert à tous jusque-là (« écran d'exploitation,
-        // pas de gestion ») : c'est une décision renversée, pas un oubli.
-        { id: "direct", label: "Direct", icon: "direct", adminOnly: true },
-        { id: "finances", label: "Finances", icon: "finances", adminOnly: true },
-        // 🔴 Échange de place demandé par le gérant le 16/12/2026 : « À payer »
-        // prend la place de « Paie » dans la barre du bas, parce qu'on le
-        // consulte toutes les semaines alors qu'une fiche de paie se sort une
-        // fois par mois. « Paie » reste accessible depuis les onglets Finances.
-        { id: "apayer", label: "À payer", icon: "apayer", adminOnly: true },
-        { id: "profil", label: "Profil", icon: "profil", adminOnly: false }
-      ].filter(tab => !tab.adminOnly || isAdmin).map(tab => (
-        <button key={tab.id} onClick={() => { setPage(tab.id); if (tab.id === "profil") { loadDocuments(); loadFichesPaie(); loadSignatureGerant(); rafraichirMonCompte(); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "comptes") loadUsers(); if (tab.id === "horaires") { if (!horaires.length) fetchHoraires(horaireRestaurant); fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "finances") { setFinancesView(financesEnMaintenance ? "sorties" : "resume"); loadFinances(); loadTodoTaches(); loadEvents(); if (!financesEnMaintenance) loadVentes(); } if (tab.id === "fermetures") { loadFermetureHistorique(); loadFermetureData(); } if (tab.id === "paie") { loadFichesPaie(); loadUsers(); } if (tab.id === "apayer") { setFinancesView("apayer"); setCycleOffset(0); loadFinances(); loadCoches(isoLocal(debutCycle(new Date()))); } }} style={{ flex: 1, background: "none", border: "none", padding: "0.7rem 0", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
-          <span style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {tab.icon === "stock" && <Package size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-            {tab.icon === "horaires" && <Calendar size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-            {tab.icon === "direct" && <Radio size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-            {tab.icon === "finances" && <CreditCard size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-            {tab.icon === "paie" && <FileText size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-            {tab.icon === "apayer" && <ListChecks size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-            {tab.icon === "profil" && <UserCircle size={20} color={page === tab.id ? "#e8213a" : "#c8a878"} />}
-          </span>
-          <span style={{ fontSize: "0.65rem", color: page === tab.id ? "#f5c842" : "#444", fontFamily: "'Poppins', sans-serif" }}>{tab.label}</span>
-        </button>
-      ))}
+      {/* Cinq onglets au plus : ce qu'on ouvre tous les jours. Le reste est dans
+          « Menu ». 🔴 « À payer » reste ICI : place choisie par le gérant le
+          16/12/2026. « Direct » est réservé aux admins depuis le 12/11/2026. */}
+      {(isAdmin ? [
+        { id: "accueil", label: "Accueil", Icon: Home },
+        { id: "stock", label: "Stock", Icon: Package },
+        { id: "horaires", label: "Horaires", Icon: Calendar },
+        { id: "apayer", label: "À payer", Icon: ListChecks },
+        { id: "menu", label: "Menu", Icon: LayoutGrid },
+      ] : [
+        { id: "stock", label: "Stock", Icon: Package },
+        { id: "horaires", label: "Horaires", Icon: Calendar },
+        { id: "profil", label: "Profil", Icon: UserCircle },
+      ]).map(tab => {
+        const ici = page === "fermetures" ? "horaires"
+          : !isAdmin ? (page === "accueil" ? "stock" : page)
+          : ["accueil", "stock", "horaires", "apayer"].includes(page) ? page : "menu";
+        const actif = ici === tab.id;
+        return (
+          <button key={tab.id} onClick={() => allerA(tab.id)} aria-current={actif ? "page" : undefined}
+            style={{ flex: 1, minWidth: 0, background: "none", border: "none", borderTop: `2.5px solid ${actif ? "#e8213a" : "transparent"}`, padding: "0.45rem 0 0.5rem", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.15rem" }}>
+            <tab.Icon size={21} color={actif ? "#e8213a" : "#8a6238"} strokeWidth={actif ? 2.4 : 2} />
+            <span style={{ fontSize: "0.68rem", fontWeight: actif ? 700 : 500, color: actif ? "#e8213a" : "#8a6238", fontFamily: "'Poppins', sans-serif" }}>{tab.label}</span>
+          </button>
+        );
+      })}
     </div>
   ) : null;
+
+  const ongletsHoraires = (actif: string) => [
+    { id: "heures", label: "Calendrier", Icon: Calendar },
+    ...(isAdmin ? [{ id: "week", label: "La semaine", Icon: CalendarDays }] : []),
+    { id: "events", label: "Events", Icon: PartyPopper },
+    { id: "stats", label: "Stats", Icon: TrendingUp },
+    ...(isAdmin ? [{ id: "suivi", label: "Suivi", Icon: Star }, { id: "fermeture", label: "Fermeture", Icon: Lock }] : []),
+  ].map(tab => (
+    <button key={tab.id} data-actif={actif === tab.id ? "1" : undefined} onClick={() => allerA("horaires", tab.id)} style={pastille(actif === tab.id)}>
+      <tab.Icon size={14} /> {tab.label}
+    </button>
+  ));
+
+  const messageToast = toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: 600, boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>;
 
   // ── TABLETTE FERMETURE PAGE ──────────────────────────────
   if (currentUser && currentUser.role === "tablette") {
@@ -4565,8 +4787,8 @@ export default function App() {
             <div style={{ marginBottom: "1rem" }}><CheckCircle size={64} color="#4caf50" /></div>
             <h2 style={{ color: "#4caf50", fontSize: "1.3rem", margin: "0 0 0.5rem" }}>Fermeture déjà faite</h2>
             <p style={{ color: "#3d1a0a", fontSize: "1.1rem", margin: "0 0 0.5rem" }}>par <strong>{currentFermeture.nom_personne}</strong></p>
-            <p style={{ color: "#a07848", fontSize: "0.9rem", margin: "0 0 1.5rem" }}>à {new Date(currentFermeture.termine_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</p>
-            <p style={{ color: "#a07848", fontSize: "0.95rem", margin: "0 0 1.5rem" }}>Reviens demain</p>
+            <p style={{ color: "#8a6238", fontSize: "0.9rem", margin: "0 0 1.5rem" }}>à {new Date(currentFermeture.termine_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</p>
+            <p style={{ color: "#8a6238", fontSize: "0.95rem", margin: "0 0 1.5rem" }}>Reviens demain</p>
             <button onClick={handleLogout} style={{ background: "#e8213a", color: "#fff", border: "none", padding: "0.9rem 2rem", borderRadius: "10px", fontSize: "1rem", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Déconnexion</button>
           </div>
         ) : !currentFermeture ? (
@@ -4579,7 +4801,7 @@ export default function App() {
               style={{ display: "block", margin: "1rem auto 0", background: "#e8213a", color: "#fff", border: "none", padding: "0.9rem 2rem", borderRadius: "10px", fontSize: "1rem", fontWeight: "bold", cursor: "pointer", opacity: (fermetureSubmitting || !fermetureNomInput.trim()) ? 0.5 : 1, fontFamily: "'Poppins', sans-serif", touchAction: "manipulation", WebkitTapHighlightColor: "rgba(255,255,255,0.2)" }}>
               {fermetureSubmitting ? "..." : "Commencer la checklist →"}
             </button>
-            <button onClick={handleLogout} style={{ display: "block", margin: "1.5rem auto 0", background: "transparent", border: "none", color: "#a07848", fontSize: "0.85rem", cursor: "pointer", textDecoration: "underline" }}>Déconnexion</button>
+            <button onClick={handleLogout} style={{ display: "block", margin: "1.5rem auto 0", background: "transparent", border: "none", color: "#8a6238", fontSize: "0.85rem", cursor: "pointer", textDecoration: "underline" }}>Déconnexion</button>
           </div>
         ) : (() => {
           const sectionsOrder = ["Équipement & Nettoyage", "Terrasse & salle", "Fermeture générale"];
@@ -4602,7 +4824,7 @@ export default function App() {
               <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginBottom: "1rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "bold" }}>{currentFermeture.nom_personne}</div>
-                  <div style={{ color: "#a07848", fontSize: "0.78rem" }}>Démarré à {new Date(currentFermeture.demarre_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.78rem" }}>Démarré à {new Date(currentFermeture.demarre_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</div>
                 </div>
                 <div style={{ color: peutTerminer ? "#4caf50" : "#e8213a", fontSize: "1.2rem", fontWeight: "bold" }}>{obligatoiresValidees.length}/{tachesObligatoires.length}</div>
               </div>
@@ -4626,7 +4848,7 @@ export default function App() {
                               <span style={{ color: checked ? "#4caf50" : "#3d1a0a", fontSize: "1rem", fontWeight: "bold", textDecoration: checked ? "line-through" : "none" }}>{t.label}</span>
                               {t.optionnelle && <span style={{ background: "#e0e0e0", color: "#666", borderRadius: "8px", padding: "0.1rem 0.5rem", fontSize: "0.65rem", fontWeight: "bold" }}>OPTIONNELLE</span>}
                             </div>
-                            {t.description && <div style={{ color: "#a07848", fontSize: "0.78rem", marginTop: "0.3rem" }}>{t.description}</div>}
+                            {t.description && <div style={{ color: "#8a6238", fontSize: "0.78rem", marginTop: "0.3rem" }}>{t.description}</div>}
                           </div>
                         </button>
                       );
@@ -4638,7 +4860,7 @@ export default function App() {
                 style={{ background: peutTerminer ? "#4caf50" : "#c8a878", color: "#fff", border: "none", padding: "1.2rem", borderRadius: "12px", fontSize: "1.1rem", fontWeight: "bold", cursor: peutTerminer ? "pointer" : "not-allowed", width: "100%", fontFamily: "'Poppins', sans-serif", marginTop: "1rem", opacity: peutTerminer ? 1 : 0.7, touchAction: "manipulation", WebkitTapHighlightColor: "rgba(255,255,255,0.2)" }}>
                 {peutTerminer ? "Terminer la fermeture" : "Encore " + restantes + " tâche" + (restantes > 1 ? "s" : "") + " obligatoire" + (restantes > 1 ? "s" : "")}
               </button>
-              <button onClick={handleLogout} style={{ display: "block", margin: "1rem auto 0", background: "transparent", border: "none", color: "#a07848", fontSize: "0.85rem", cursor: "pointer", textDecoration: "underline" }}>Déconnexion</button>
+              <button onClick={handleLogout} style={{ display: "block", margin: "1rem auto 0", background: "transparent", border: "none", color: "#8a6238", fontSize: "0.85rem", cursor: "pointer", textDecoration: "underline" }}>Déconnexion</button>
             </div>
           );
         })()}
@@ -4685,7 +4907,7 @@ export default function App() {
                 {addHoraireDate ? formatDateShort(addHoraireDate) : "Choisir une date future"}
               </div>
               <button onClick={() => { setShowAddHoraire(false); setAddHoraireIsRemplacement(false); setAddHoraireExtra(false); setAddHoraireEmploye(""); setAddHoraireExtranom(""); setAddHoraireRemplaceNom(""); }}
-                style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer", fontSize: "1rem" }}><X size={16} /></button>
+                style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer", fontSize: "1rem" }}><X size={16} /></button>
             </div>
 
             {/* Date picker - only future dates (after current week) */}
@@ -4712,15 +4934,15 @@ export default function App() {
             {/* Type selection - only show after date selected */}
             {addHoraireDate && <div style={{ display: "flex", gap: "0.5rem" }}>
               <button onClick={() => { setAddHoraireIsRemplacement(false); setAddHoraireExtra(false); }}
-                style={{ flex: 1, background: !addHoraireIsRemplacement && !addHoraireExtra ? "#f5c842" : "#1e1e1e", color: !addHoraireIsRemplacement && !addHoraireExtra ? "#111" : "#555", border: "none", borderRadius: "8px", padding: "0.6rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer", fontWeight: "bold" }}>
+                style={{ flex: 1, background: !addHoraireIsRemplacement && !addHoraireExtra ? "#e8213a" : "#fff", color: !addHoraireIsRemplacement && !addHoraireExtra ? "#fff" : "#8a6238", border: "1px solid #efe0c9", borderRadius: "8px", padding: "0.6rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer", fontWeight: "bold" }}>
                 <User size={13} style={{ verticalAlign: "-2px", marginRight: "4px" }} />Employé normal
               </button>
               <button onClick={() => { setAddHoraireExtra(true); setAddHoraireIsRemplacement(false); }}
-                style={{ flex: 1, background: addHoraireExtra ? "#f5c842" : "#1e1e1e", color: addHoraireExtra ? "#111" : "#555", border: "none", borderRadius: "8px", padding: "0.6rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer", fontWeight: "bold" }}>
+                style={{ flex: 1, background: addHoraireExtra ? "#e8213a" : "#fff", color: addHoraireExtra ? "#fff" : "#8a6238", border: "1px solid #efe0c9", borderRadius: "8px", padding: "0.6rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer", fontWeight: "bold" }}>
                 <Star size={13} style={{ verticalAlign: "-2px", marginRight: "4px" }} />Extra
               </button>
               <button onClick={() => { setAddHoraireIsRemplacement(true); setAddHoraireExtra(false); }}
-                style={{ flex: 1, background: addHoraireIsRemplacement ? "#f5c842" : "#1e1e1e", color: addHoraireIsRemplacement ? "#111" : "#555", border: "none", borderRadius: "8px", padding: "0.6rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer", fontWeight: "bold" }}>
+                style={{ flex: 1, background: addHoraireIsRemplacement ? "#e8213a" : "#fff", color: addHoraireIsRemplacement ? "#fff" : "#8a6238", border: "1px solid #efe0c9", borderRadius: "8px", padding: "0.6rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer", fontWeight: "bold" }}>
                 <RefreshCw size={13} style={{ verticalAlign: "-2px", marginRight: "4px" }} />Remplacement
               </button>
             </div>}
@@ -4735,12 +4957,12 @@ export default function App() {
                 </select>
                 <div style={{ display: "flex", gap: "0.5rem" }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Début</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Début</div>
                     <input type="time" value={addHoraireDebut} onChange={e => setAddHoraireDebut(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Fin</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Fin</div>
                     <input type="time" value={addHoraireFin} onChange={e => setAddHoraireFin(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                   </div>
@@ -4751,23 +4973,23 @@ export default function App() {
             {/* Extra */}
             {addHoraireExtra && (
               <>
-                <div style={{ color: "#c8a878", fontSize: "0.8rem" }}>Employé existant ou nom libre :</div>
+                <div style={{ color: "#94703f", fontSize: "0.8rem" }}>Employé existant ou nom libre :</div>
                 <select value={addHoraireEmploye} onChange={e => { setAddHoraireEmploye(e.target.value); setAddHoraireExtranom(""); }}
                   style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%" }}>
                   <option value="">-- Choisir un employé --</option>
                   {NOMS_EQUIPE.map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
-                <div style={{ color: "#a07848", fontSize: "0.78rem", textAlign: "center" }}>— ou —</div>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", textAlign: "center" }}>— ou —</div>
                 <input value={addHoraireExtranom} onChange={e => { setAddHoraireExtranom(e.target.value); setAddHoraireEmploye(""); }} placeholder="Nom libre (sans compte)..."
                   style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                 <div style={{ display: "flex", gap: "0.5rem" }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Début</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Début</div>
                     <input type="time" value={addHoraireDebut} onChange={e => setAddHoraireDebut(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Fin</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Fin</div>
                     <input type="time" value={addHoraireFin} onChange={e => setAddHoraireFin(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                   </div>
@@ -4785,7 +5007,7 @@ export default function App() {
                   <div style={{ color: c, fontSize: "0.75rem", fontWeight: 700 }}>
                     {equipe.length} personne{equipe.length > 1 ? "s" : ""} sur {cible} attendue{cible > 1 ? "s" : ""}
                   </div>
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.15rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.15rem" }}>
                     {ecart < 0
                       ? `Il manque ${-ecart} personne${-ecart > 1 ? "s" : ""} : cet ajout comble un poste, ce n'est pas un remplacement.`
                       : `La journée est déjà complète. Si quelqu'un vient en plus, c'est qu'il prend la place d'un autre — indique qui.`}
@@ -4806,7 +5028,7 @@ export default function App() {
               <>
                 {isAdmin ? (
                   <>
-                    <div style={{ color: "#a07848", fontSize: "0.8rem" }}>Qui fait le remplacement ?</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.8rem" }}>Qui fait le remplacement ?</div>
                     <select value={addHoraireEmploye} onChange={e => setAddHoraireEmploye(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%" }}>
                       <option value="">Qui remplace ?</option>
@@ -4819,7 +5041,7 @@ export default function App() {
                     <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "600" }}>{currentUser?.prenom}</div>
                   </div>
                 )}
-                <div style={{ color: "#c8a878", fontSize: "0.8rem" }}>Qui est remplacé ? (prend ses heures automatiquement)</div>
+                <div style={{ color: "#94703f", fontSize: "0.8rem" }}>Qui est remplacé ? (prend ses heures automatiquement)</div>
                 <select value={addHoraireRemplaceNom} onChange={e => {
                   setAddHoraireRemplaceNom(e.target.value);
                   const h = getAutoHoraire(addHoraireDate);
@@ -4832,12 +5054,12 @@ export default function App() {
                 </select>
                 <div style={{ display: "flex", gap: "0.5rem" }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Début (auto)</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Début (auto)</div>
                     <input type="time" value={addHoraireDebut} onChange={e => setAddHoraireDebut(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Fin (auto)</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.25rem" }}>Fin (auto)</div>
                     <input type="time" value={addHoraireFin} onChange={e => setAddHoraireFin(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%", boxSizing: "border-box" as const }} />
                   </div>
@@ -4888,9 +5110,9 @@ export default function App() {
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "6px" }}>
                   <Clock size={16} /> {heuresModalDate && new Date(heuresModalDate + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" })}
                 </div>
-                <button onClick={() => setShowHeuresModal(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowHeuresModal(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
-              <div style={{ color: "#a07848", fontSize: "0.78rem" }}>
+              <div style={{ color: "#8a6238", fontSize: "0.78rem" }}>
                 {(isAdmin && heuresEmployeFilter) ? `Employé : ${heuresEmployeFilter}` : `Tes heures — ${currentUser?.prenom}`}
               </div>
               {/* Qui travaille de base ce jour */}
@@ -4899,10 +5121,10 @@ export default function App() {
                 const autoH = getAutoHoraire(heuresModalDate);
                 return (
                   <div style={{ background: "#fdf0d5", borderRadius: "10px", padding: "0.7rem 0.8rem" }}>
-                    <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: "bold", marginBottom: "0.35rem", display: "flex", alignItems: "center", gap: "5px" }}><ListChecks size={12} /> PRÉVU DE BASE ({autoH.debut}–{autoH.fin})</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: "bold", marginBottom: "0.35rem", display: "flex", alignItems: "center", gap: "5px" }}><ListChecks size={12} /> PRÉVU DE BASE ({autoH.debut}–{autoH.fin})</div>
                     {prevus.length === 0
-                      ? <div style={{ color: "#c8a878", fontSize: "0.78rem" }}>Personne de prévu (jour off)</div>
-                      : <div style={{ color: "#3d1a0a", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "6px" }}><User size={13} color="#a07848" /> {prevus.join(", ")}</div>}
+                      ? <div style={{ color: "#94703f", fontSize: "0.78rem" }}>Personne de prévu (jour off)</div>
+                      : <div style={{ color: "#3d1a0a", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: "6px" }}><User size={13} color="#8a6238" /> {prevus.join(", ")}</div>}
                   </div>
                 );
               })()}
@@ -4937,15 +5159,15 @@ export default function App() {
                   <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem", textTransform: "capitalize" as const }}>
                     <Calendar size={15} style={{ verticalAlign: "-2px", marginRight: "5px" }} />{new Date(heuresDayDetail + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" })}
                   </div>
-                  <button onClick={() => setHeuresDayDetail("")} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                  <button onClick={() => setHeuresDayDetail("")} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
                 </div>
 
                 {/* Prévu de base */}
                 <div style={{ background: "#fdf0d5", borderRadius: "10px", padding: "0.8rem" }}>
-                  <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "5px" }}><ListChecks size={12} /> PRÉVU DE BASE ({autoH.debut}–{autoH.fin})</div>
-                  {prevus.length === 0 ? <div style={{ color: "#c8a878", fontSize: "0.8rem" }}>Personne de prévu (jour off)</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "5px" }}><ListChecks size={12} /> PRÉVU DE BASE ({autoH.debut}–{autoH.fin})</div>
+                  {prevus.length === 0 ? <div style={{ color: "#94703f", fontSize: "0.8rem" }}>Personne de prévu (jour off)</div>
                     : prevus.map((n: string) => (
-                      <div key={n} style={{ color: "#3d1a0a", fontSize: "0.85rem", padding: "0.15rem 0", display: "flex", alignItems: "center", gap: "6px" }}><User size={13} color="#a07848" /> {n}</div>
+                      <div key={n} style={{ color: "#3d1a0a", fontSize: "0.85rem", padding: "0.15rem 0", display: "flex", alignItems: "center", gap: "6px" }}><User size={13} color="#8a6238" /> {n}</div>
                     ))}
                 </div>
 
@@ -4957,7 +5179,7 @@ export default function App() {
                   const c = ecart === 0 ? "#4caf50" : ecart < 0 ? "#e8213a" : "#f5a623";
                   return (
                     <div style={{ background: c + "12", border: `1px solid ${c}44`, borderRadius: "10px", padding: "0.6rem 0.8rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ color: "#a07848", fontSize: "0.75rem" }}>Effectif</span>
+                      <span style={{ color: "#8a6238", fontSize: "0.75rem" }}>Effectif</span>
                       <span style={{ color: c, fontSize: "0.85rem", fontWeight: 800 }}>
                         {equipe.length}/{cible}
                         {ecart < 0 && ` · il manque ${-ecart}`}
@@ -4988,13 +5210,13 @@ export default function App() {
                         <div style={{ color: "#c98a17", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.2rem", display: "flex", alignItems: "center", gap: "5px" }}>
                           <RefreshCw size={13} /> QUI S'EST FAIT REMPLACER ?
                         </div>
-                        <div style={{ color: "#a07848", fontSize: "0.7rem", marginBottom: "0.55rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.7rem", marginBottom: "0.55rem" }}>
                           {aDesigner.length === 1 ? "Cette personne a travaillé sans être au planning." : "Ces personnes ont travaillé sans être au planning."}
                         </div>
                         {aDesigner.map((h: any) => (
                           <div key={h.id} style={{ display: "flex", alignItems: "center", gap: "0.35rem", marginBottom: "0.4rem", flexWrap: "wrap" }}>
                             <span style={{ ...pastilleEmp(h.employe_nom), fontSize: "0.74rem" }}>{h.employe_nom}</span>
-                            <span style={{ color: "#a07848", fontSize: "0.74rem" }}>remplace</span>
+                            <span style={{ color: "#8a6238", fontSize: "0.74rem" }}>remplace</span>
                             <select defaultValue="" onChange={e => { if (e.target.value) designerRemplaceHeures(h.id, e.target.value); }}
                               style={{ background: "#faebd7", border: "1px solid #e5737355", color: "#3d1a0a", borderRadius: "7px", padding: "0.3rem 0.5rem", fontSize: "0.76rem", fontFamily: "'Poppins', sans-serif" }}>
                               <option value="">choisir…</option>
@@ -5012,7 +5234,7 @@ export default function App() {
                         <div style={{ color: "#e8213a", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.2rem", display: "flex", alignItems: "center", gap: "5px" }}>
                           <AlertTriangle size={13} /> IL MANQUE {-ecart} PERSONNE{-ecart > 1 ? "S" : ""}
                         </div>
-                        <div style={{ color: "#a07848", fontSize: "0.7rem", marginBottom: "0.55rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.7rem", marginBottom: "0.55rem" }}>
                           Personne ne s'est ajouté — inscris qui vient.
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", flexWrap: "wrap" }}>
@@ -5044,10 +5266,10 @@ export default function App() {
                   const nbH = parseFloat(calcHeures(d0, f0));
                   return (
                     <div style={{ background: "#fff8f0", border: "1.5px dashed #f0d8b8", borderRadius: "10px", padding: "0.8rem" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.2rem", display: "flex", alignItems: "center", gap: "5px" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.2rem", display: "flex", alignItems: "center", gap: "5px" }}>
                         <Plus size={13} /> AJOUTER QUELQU'UN QUI A TRAVAILLÉ
                       </div>
-                      <div style={{ color: "#c8a878", fontSize: "0.68rem", marginBottom: "0.55rem" }}>
+                      <div style={{ color: "#94703f", fontSize: "0.68rem", marginBottom: "0.55rem" }}>
                         {ajoutQui ? <>Sera noté <strong style={{ color: "#3d1a0a" }}>{ajoutQui} · {isNaN(nbH) ? "—" : nbH + " h"}</strong> ({d0}–{f0}).</>
                                   : "Choisis d'abord la personne, puis ajuste les heures si besoin."}
                       </div>
@@ -5071,7 +5293,7 @@ export default function App() {
                         </button>
                       </div>
                       {dispo.length === 0 && (
-                        <div style={{ color: "#c8a878", fontSize: "0.68rem", marginTop: "0.4rem" }}>
+                        <div style={{ color: "#94703f", fontSize: "0.68rem", marginTop: "0.4rem" }}>
                           Tout le monde a déjà ses heures notées ce jour-là.
                         </div>
                       )}
@@ -5094,7 +5316,7 @@ export default function App() {
                       {remps.map(h => (
                         <div key={h.id} style={{ fontSize: "0.85rem", padding: "0.2rem 0", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                           <span style={{ ...pastilleEmp(h.remplace_nom), fontSize: "0.75rem" }}>{h.remplace_nom}</span>
-                          <span style={{ color: "#a07848", fontSize: "0.78rem" }}>s'est fait remplacer par</span>
+                          <span style={{ color: "#8a6238", fontSize: "0.78rem" }}>s'est fait remplacer par</span>
                           <span style={{ ...pastilleEmp(h.employe_nom), fontSize: "0.75rem" }}>{h.employe_nom}</span>
                         </div>
                       ))}
@@ -5105,10 +5327,10 @@ export default function App() {
                 {/* A réellement bossé */}
                 <div style={{ background: "#f0fff4", borderRadius: "10px", padding: "0.8rem" }}>
                   <div style={{ color: "#4caf50", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "5px" }}><CheckCircle size={12} /> A TRAVAILLÉ</div>
-                  {travailleurs.length === 0 ? <div style={{ color: "#c8a878", fontSize: "0.8rem" }}>Aucune heure déclarée</div>
+                  {travailleurs.length === 0 ? <div style={{ color: "#94703f", fontSize: "0.8rem" }}>Aucune heure déclarée</div>
                     : travailleurs.map(h => (
                       <div key={h.id} style={{ display: "flex", justifyContent: "space-between", padding: "0.2rem 0", fontSize: "0.85rem" }}>
-                        <span style={{ color: "#3d1a0a", display: "flex", alignItems: "center", gap: "6px" }}><User size={13} color="#a07848" /> {h.employe_nom}</span>
+                        <span style={{ color: "#3d1a0a", display: "flex", alignItems: "center", gap: "6px" }}><User size={13} color="#8a6238" /> {h.employe_nom}</span>
                         <span style={{ color: "#4caf50", fontWeight: "bold" }}>{Number(h.heures).toFixed(1).replace(".0", "")} h</span>
                       </div>
                     ))}
@@ -5124,11 +5346,11 @@ export default function App() {
             <h1 style={{ color: "#e8213a", fontSize: "1.1rem", margin: 0, fontWeight: "bold", display: "flex", alignItems: "center", gap: "7px" }}><Calendar size={18} /> Horaires</h1>
             <div style={{ display: "flex", gap: "0.4rem" }}>
               <select value={horaireRestaurant} onChange={e => { setHoraireRestaurant(e.target.value); setHoraires([]); fetchHoraires(e.target.value); }}
-                style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.5rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif" }}>
-                {RESTAURANTS.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.4rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif", maxWidth: "6.6rem" }}>
+                {RESTAURANTS.map(r => <option key={r.id} value={r.id}>{r.id === "rue-neuve" ? "Rue Neuve" : r.name.replace("Sekai ", "")}</option>)}
               </select>
               <button onClick={() => fetchHoraires(horaireRestaurant)}
-                style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#a07848", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.8rem", cursor: "pointer" }}><RefreshCw size={16} /></button>
+                style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#8a6238", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.8rem", cursor: "pointer" }}><RefreshCw size={16} /></button>
               <button onClick={() => {
                 setAddHoraireDate("");
                 setAddHoraireDebut("11:30");
@@ -5139,16 +5361,11 @@ export default function App() {
                 setAddHoraireExtranom("");
                 setAddHoraireRemplaceNom("");
                 setShowAddHoraire(true);
-              }} style={{ background: "#e8213a", border: "none", color: "#fff", borderRadius: "8px", padding: "0.3rem 0.7rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.78rem", cursor: "pointer" }}>Autre date</button>
+              }} style={{ background: "#e8213a", border: "none", color: "#fff", borderRadius: "8px", padding: "0.3rem 0.7rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.78rem", cursor: "pointer", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "4px" }}><Plus size={14} /> Ajouter</button>
             </div>
           </div>
           <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-            {[{id:"heures",label:"Calendrier",Icon:Calendar},...(isAdmin?[{id:"week",label:"La semaine",Icon:CalendarDays}]:[]),{id:"events",label:"Events",Icon:PartyPopper},{id:"stats",label:"Stats",Icon:TrendingUp},...(isAdmin?[{id:"suivi",label:"Suivi",Icon:Star},{id:"fermeture",label:"Fermeture",Icon:Lock}]:[])].map(tab => (
-              <button key={tab.id} onClick={() => { if (tab.id === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); } else { setHoraireView(tab.id); if (tab.id === "suivi") loadAmendes(); if (tab.id === "heures") { fetchHeuresJours(horaireRestaurant); if (isAdmin && !allUsers.length) loadUsers(); } if (tab.id === "events") loadEventWorkers(); if (tab.id === "week") { if (!ventes.length) loadVentes(); fetchMeteo().then(m => { setMeteo(m); enregistrerMeteo(m).catch(() => { /* l'archivage ne doit jamais casser l'écran */ }); }).catch(() => { /* la météo est un bonus, l'écran marche sans */ }); } } }}
-                style={{ background: horaireView === tab.id ? "#e8213a" : "#fff", color: horaireView === tab.id ? "#fff" : "#a07848", border: `1px solid ${horaireView === tab.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", flexShrink: 0, whiteSpace: "nowrap", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
-                <tab.Icon size={14} /> {tab.label}
-              </button>
-            ))}
+            {ongletsHoraires(horaireView)}
           </div>
         </div>
 
@@ -5231,7 +5448,7 @@ export default function App() {
                     {/* Calendrier équipe : qui a bossé chaque jour */}
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "0.25rem", marginBottom: "0.4rem" }}>
                       {["L","M","M","J","V","S","D"].map((j, i) => (
-                        <div key={i} style={{ textAlign: "center", color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", padding: "0.2rem 0" }}>{j}</div>
+                        <div key={i} style={{ textAlign: "center", color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", padding: "0.2rem 0" }}>{j}</div>
                       ))}
                       {Array.from({ length: offset }).map((_, i) => <div key={"e"+i} />)}
                       {Array.from({ length: nbJours }).map((_, i) => {
@@ -5246,17 +5463,17 @@ export default function App() {
                             style={{ aspectRatio: "1", background: nb > 0 ? "#4caf50" : prevus.length > 0 ? "#fdf0d5" : "#fff8f0", border: `1.5px solid ${isToday ? "#e8213a" : nb > 0 ? "#4caf50" : "#f0d8b8"}`, borderRadius: "8px", display: "flex", flexDirection: "column" as const, alignItems: "center", justifyContent: "center", cursor: "pointer", padding: "0.1rem", fontFamily: "'Poppins', sans-serif" }}>
                             <span style={{ color: nb > 0 ? "#fff" : isToday ? "#e8213a" : "#3d1a0a", fontSize: "0.8rem", fontWeight: isToday ? "bold" : "normal" }}>{jour}</span>
                             {nb > 0 ? <span style={{ color: "#fff", fontSize: "0.6rem", fontWeight: "bold" }}>{nb}</span>
-                              : prevus.length > 0 && <span style={{ color: "#c8a878", fontSize: "0.58rem" }}>{prevus.length}</span>}
+                              : prevus.length > 0 && <span style={{ color: "#94703f", fontSize: "0.58rem" }}>{prevus.length}</span>}
                           </button>
                         );
                       })}
                     </div>
-                    <div style={{ display: "flex", gap: "0.8rem", justifyContent: "center", fontSize: "0.66rem", color: "#a07848", marginBottom: "1rem" }}>
+                    <div style={{ display: "flex", gap: "0.8rem", justifyContent: "center", fontSize: "0.66rem", color: "#8a6238", marginBottom: "1rem" }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}><span style={{ width: "9px", height: "9px", borderRadius: "50%", background: "#4caf50", display: "inline-block" }} /> a bossé</span><span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}><span style={{ width: "9px", height: "9px", borderRadius: "50%", background: "#f5c842", display: "inline-block" }} /> prévu de base</span>
                     </div>
 
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "5px" }}><Users size={13} /> TOTAL PAR EMPLOYÉ</div>
-                    {recapParEmploye().length === 0 && <div style={{ color: "#c8a878", textAlign: "center", padding: "2rem", fontSize: "0.85rem" }}>Aucune heure déclarée ce mois</div>}
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "5px" }}><Users size={13} /> TOTAL PAR EMPLOYÉ</div>
+                    {recapParEmploye().length === 0 && <div style={{ color: "#94703f", textAlign: "center", padding: "2rem", fontSize: "0.85rem" }}>Aucune heure déclarée ce mois</div>}
                     {recapParEmploye().map(([nom, h]) => {
                       // Qui a remplacé cette personne ce mois-ci.
                       // 🔴 La personne qui DÉCLARE ses heures EST le remplaçant : `remplace_nom`
@@ -5294,7 +5511,7 @@ export default function App() {
                     {/* Calendrier */}
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "0.25rem", marginBottom: "0.5rem" }}>
                       {["L","M","M","J","V","S","D"].map((j, i) => (
-                        <div key={i} style={{ textAlign: "center", color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", padding: "0.2rem 0" }}>{j}</div>
+                        <div key={i} style={{ textAlign: "center", color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", padding: "0.2rem 0" }}>{j}</div>
                       ))}
                       {Array.from({ length: offset }).map((_, i) => <div key={"e"+i} />)}
                       {Array.from({ length: nbJours }).map((_, i) => {
@@ -5348,30 +5565,30 @@ export default function App() {
                       </div>
                       );
                     })()}
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", textAlign: "center", marginTop: "0.5rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", textAlign: "center", marginTop: "0.5rem" }}>
                       Touche un jour pour {isAdmin || employeVu === currentUser?.prenom ? "ajouter / modifier tes heures" : "voir"}
                     </div>
 
                     {/* Résumé du mois en direct */}
                     <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginTop: "0.9rem" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.7rem", textTransform: "capitalize" as const }}>RÉSUMÉ — {moisLabel}</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.7rem", textTransform: "capitalize" as const }}>RÉSUMÉ — {moisLabel}</div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem", marginBottom: "0.8rem" }}>
                         <div style={{ background: "#faebd7", borderRadius: "10px", padding: "0.6rem", textAlign: "center" }}>
                           <div style={{ color: "#e8213a", fontSize: "1.3rem", fontWeight: "900" }}>{heuresMoisData.length}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.62rem" }}>JOURS</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.62rem" }}>JOURS</div>
                         </div>
                         <div style={{ background: "#faebd7", borderRadius: "10px", padding: "0.6rem", textAlign: "center" }}>
                           <div style={{ color: "#e8213a", fontSize: "1.3rem", fontWeight: "900" }}>{totalMois.toFixed(1).replace(".0", "")}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.62rem" }}>HEURES</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.62rem" }}>HEURES</div>
                         </div>
                         <div style={{ background: "#faebd7", borderRadius: "10px", padding: "0.6rem", textAlign: "center" }}>
                           <div style={{ color: "#e8213a", fontSize: "1.3rem", fontWeight: "900" }}>{heuresMoisData.length > 0 ? (totalMois / heuresMoisData.length).toFixed(1).replace(".0", "") : "0"}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.62rem" }}>MOY/JOUR</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.62rem" }}>MOY/JOUR</div>
                         </div>
                       </div>
                       {/* Liste des jours */}
                       {heuresMoisData.length === 0 ? (
-                        <div style={{ color: "#c8a878", fontSize: "0.8rem", textAlign: "center", padding: "0.5rem" }}>Aucun jour déclaré ce mois</div>
+                        <div style={{ color: "#94703f", fontSize: "0.8rem", textAlign: "center", padding: "0.5rem" }}>Aucun jour déclaré ce mois</div>
                       ) : (
                         [...heuresMoisData].sort((a, b) => a.date.localeCompare(b.date)).map(h => (
                           <div key={h.id} style={{ display: "flex", justifyContent: "space-between", padding: "0.35rem 0", borderTop: "1px solid #f0d8b8", fontSize: "0.82rem" }}>
@@ -5394,15 +5611,15 @@ export default function App() {
                   SUIVANTE, donc l'écran ne doit pas être figé sur la courante. */}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.6rem" }}>
                 <button onClick={() => setWeekOffset(weekOffset - 1)} aria-label="Semaine précédente"
-                  style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", color: "#f0d8b8", borderRadius: "10px", width: "2.2rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "1rem", fontFamily: "'Poppins', sans-serif" }}>‹</button>
+                  style={{ background: "#fff8f0", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "10px", width: "2.2rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "1rem", fontFamily: "'Poppins', sans-serif" }}>‹</button>
                 <div style={{ textAlign: "center", lineHeight: 1.3, flex: 1, minWidth: 0 }}>
-                  <div style={{ color: "#f5c842", fontSize: "0.82rem", fontWeight: 700 }}>
+                  <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: 700 }}>
                     {(() => {
                       const f = (s: string) => new Date(s + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short" });
                       return `${f(weekDates[0])} → ${f(weekDates[6])}`;
                     })()}
                   </div>
-                  <div style={{ color: "#8a7a68", fontSize: "0.68rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.68rem" }}>
                     {weekOffset === 0 ? "Semaine en cours" : weekOffset === 1 ? "Semaine prochaine"
                       : weekOffset === -1 ? "Semaine passée"
                       : weekOffset > 0 ? `Dans ${weekOffset} semaines` : `Il y a ${-weekOffset} semaines`}
@@ -5410,10 +5627,10 @@ export default function App() {
                 </div>
                 {weekOffset !== 0 && (
                   <button onClick={() => setWeekOffset(0)}
-                    style={{ background: "none", border: "1px solid #2a2a2a", color: "#8a7a68", borderRadius: "10px", padding: "0 0.6rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "0.7rem", fontFamily: "'Poppins', sans-serif" }}>Auj.</button>
+                    style={{ background: "none", border: "1px solid #efe0c9", color: "#8a6238", borderRadius: "10px", padding: "0 0.6rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "0.7rem", fontFamily: "'Poppins', sans-serif" }}>Auj.</button>
                 )}
                 <button onClick={() => setWeekOffset(weekOffset + 1)} aria-label="Semaine suivante"
-                  style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", color: "#f0d8b8", borderRadius: "10px", width: "2.2rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "1rem", fontFamily: "'Poppins', sans-serif" }}>›</button>
+                  style={{ background: "#fff8f0", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "10px", width: "2.2rem", height: "2.2rem", flexShrink: 0, cursor: "pointer", fontSize: "1rem", fontFamily: "'Poppins', sans-serif" }}>›</button>
               </div>
 
               {/* Résumé de la semaine + ce que l'écran sait et ne sait pas.
@@ -5425,8 +5642,8 @@ export default function App() {
                 const temoins = prev.filter(p => p.temoin !== null);
                 const totalTemoin = temoins.reduce((a, p) => a + (p.temoin || 0), 0);
                 return (
-                  <div style={{ background: "#141414", border: "1px solid #1e1e1e", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
-                    <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.5rem" }}>
+                  <div style={{ background: "#ffffff", border: "1px solid #efe0c9", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.5rem" }}>
                       RISQUE DE JOURNÉE SOUS 700 €
                     </div>
                     <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginBottom: "0.55rem" }}>
@@ -5437,20 +5654,20 @@ export default function App() {
                       ))}
                     </div>
                     {temoins.length > 0 && (
-                      <div style={{ color: "#8a7a68", fontSize: "0.7rem", marginBottom: "0.5rem" }}>
-                        L'an passé, la même semaine : <b style={{ color: "#f0d8b8" }}>{Math.round(totalTemoin).toLocaleString("fr-BE")} €</b> aux bornes
+                      <div style={{ color: "#8a6238", fontSize: "0.7rem", marginBottom: "0.5rem" }}>
+                        L'an passé, la même semaine : <b style={{ color: "#3d1a0a" }}>{Math.round(totalTemoin).toLocaleString("fr-BE")} €</b> aux bornes
                         {temoins.length < 7 && <span style={{ opacity: 0.7 }}> · sur {temoins.length} jours mesurés</span>}
                         <span style={{ opacity: 0.7 }}> · soit {Math.round(totalTemoin / temoins.length)} €/jour</span>
                       </div>
                     )}
-                    <div style={{ color: "#6b5a48", fontSize: "0.65rem", lineHeight: 1.5, borderTop: "1px solid #1e1e1e", paddingTop: "0.5rem" }}>
-                      Le feu vient du <b style={{ color: "#a07848" }}>jour de semaine</b> et des
-                      <b style={{ color: "#a07848" }}> événements annoncés</b>. Le chiffre de l'an passé est
+                    <div style={{ color: "#8a6238", fontSize: "0.65rem", lineHeight: 1.5, borderTop: "1px solid #efe0c9", paddingTop: "0.5rem" }}>
+                      Le feu vient du <b style={{ color: "#8a6238" }}>jour de semaine</b> et des
+                      <b style={{ color: "#8a6238" }}> événements annoncés</b>. Le chiffre de l'an passé est
                       indicatif : il se trompe 57 % du temps et ne compte pas dans le feu.
-                      Chaque jour porte une <b style={{ color: "#a07848" }}>prévision</b> et ses facteurs —
+                      Chaque jour porte une <b style={{ color: "#8a6238" }}>prévision</b> et ses facteurs —
                       jour de semaine, tendance récente, saison, cycle de paie, pluie, événement — et les
                       journées <b style={{ color: "#f5a623" }}>sous 750 €</b> sont signalées.
-                      🔴 <b style={{ color: "#a07848" }}>Lire la fourchette, pas le chiffre</b> : le modèle se
+                      🔴 <b style={{ color: "#8a6238" }}>Lire la fourchette, pas le chiffre</b> : le modèle se
                       trompe de ±178 € par jour, et 30 % des jours seulement tombent à ±100 € près.
                       La semaine est le premier niveau où le signal dépasse le bruit.
                     </div>
@@ -5465,8 +5682,8 @@ export default function App() {
                 ].filter(Boolean))).sort((a, b) => a.localeCompare(b, "fr"));
                 if (gens.length === 0) return null;
                 return (
-                  <div style={{ background: "#141414", border: "1px solid #1e1e1e", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
-                    <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.5rem" }}>
+                  <div style={{ background: "#ffffff", border: "1px solid #efe0c9", borderRadius: "12px", padding: "0.7rem 0.9rem", marginBottom: "0.6rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700, letterSpacing: "0.06em", marginBottom: "0.5rem" }}>
                       QUI TRAVAILLE CETTE SEMAINE · {gens.length}
                     </div>
                     <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
@@ -5477,7 +5694,7 @@ export default function App() {
                         </span>
                       ))}
                     </div>
-                    <div style={{ color: "#6b5a48", fontSize: "0.62rem", marginTop: "0.5rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.62rem", marginTop: "0.5rem" }}>
                       Contour plein = prévu · pointillés = extra · flèche = remplacement
                     </div>
                   </div>
@@ -5489,14 +5706,14 @@ export default function App() {
                 const encoded = horaires.filter(h => normalizeDate(h.date) === dateStr);
                 const isToday = dateStr === todayStr;
                 return (
-                  <div key={dateStr} style={{ background: isToday ? "#0f1a0f" : "#141414", border: `1px solid ${isToday ? "#1e3a1e" : "#1e1e1e"}`, borderRadius: "12px", padding: "0.85rem 1rem", marginBottom: "0.5rem" }}>
+                  <div key={dateStr} style={{ background: isToday ? "#f5fff8" : "#ffffff", border: `1px solid ${isToday ? "#bfe6c8" : "#efe0c9"}`, borderRadius: "12px", padding: "0.85rem 1rem", marginBottom: "0.5rem" }}>
                     {/* Day header */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
                       <div>
                         <span onClick={() => setHeuresDayDetail(dateStr)}
-                          style={{ color: isToday ? "#5cb85c" : "#f5c842", fontSize: "0.85rem", fontWeight: "bold", textTransform: "capitalize", cursor: "pointer", textDecoration: "underline", textDecorationColor: "#ffffff22", textUnderlineOffset: "3px" }}>{formatDateShort(dateStr)}</span>
+                          style={{ color: isToday ? "#2e7d32" : "#3d1a0a", fontSize: "0.85rem", fontWeight: "bold", textTransform: "capitalize", cursor: "pointer", textDecoration: "underline", textDecorationColor: "#efe0c9", textUnderlineOffset: "3px" }}>{formatDateShort(dateStr)}</span>
                         {isToday && <span style={{ color: "#4caf50", fontSize: "0.72rem", marginLeft: "0.4rem" }}>· Aujourd'hui</span>}
-                        <span style={{ color: "#a07848", fontSize: "0.72rem", marginLeft: "0.5rem" }}>{autoH.debut}-{autoH.fin}</span>
+                        <span style={{ color: "#8a6238", fontSize: "0.72rem", marginLeft: "0.5rem" }}>{autoH.debut}-{autoH.fin}</span>
                         {(() => {
                           const cible = effectifCible(dateStr);
                           const equipe = equipeDuJour(dateStr);
@@ -5540,9 +5757,9 @@ export default function App() {
                       // descendant l'écran, au lieu de phrases qui se décalent.
                       const tuile = (titre: string, valeur: string, bas: string, dim?: boolean) => (
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ color: "#6b5a48", fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.05em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre}</div>
-                          <div style={{ color: dim ? "#6b5a48" : "#f0d8b8", fontSize: "0.86rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
-                          <div style={{ color: "#6b5a48", fontSize: "0.6rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bas}</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.05em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre}</div>
+                          <div style={{ color: dim ? "#8a6238" : "#3d1a0a", fontSize: "0.86rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.6rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bas}</div>
                         </div>
                       );
                       const dowJ = new Date(dateStr + "T12:00:00").getDay();
@@ -5586,18 +5803,18 @@ export default function App() {
                           {p.estim !== null && (
                             <div style={{ marginTop: "0.5rem", paddingTop: "0.5rem", borderTop: `1px solid ${col}33` }}>
                               <div style={{ display: "flex", alignItems: "baseline", gap: "0.45rem", flexWrap: "wrap" }}>
-                                <span style={{ color: "#6b5a48", fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.05em" }}>PRÉVISION</span>
-                                <span style={{ color: p.estim < 750 ? "#f5a623" : "#f0d8b8", fontSize: "0.92rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                                <span style={{ color: "#8a6238", fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.05em" }}>PRÉVISION</span>
+                                <span style={{ color: p.estim < 750 ? "#f5a623" : "#3d1a0a", fontSize: "0.92rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                                   ~{Math.round(p.estim / 5) * 5} €
                                 </span>
-                                <span style={{ color: "#6b5a48", fontSize: "0.62rem", fontVariantNumeric: "tabular-nums" }}>
+                                <span style={{ color: "#8a6238", fontSize: "0.62rem", fontVariantNumeric: "tabular-nums" }}>
                                   entre {Math.max(0, Math.round((p.estim - 178) / 5) * 5).toLocaleString("fr-BE")} et {(Math.round((p.estim + 178) / 5) * 5).toLocaleString("fr-BE")} €
                                 </span>
                                 {p.estim < 750 && (
                                   <span style={{ color: "#f5a623", fontSize: "0.62rem", fontWeight: 700 }}>⚠️ sous 750 €</span>
                                 )}
                               </div>
-                              <div style={{ color: "#8a7a68", fontSize: "0.64rem", marginTop: "0.2rem" }}>
+                              <div style={{ color: "#8a6238", fontSize: "0.64rem", marginTop: "0.2rem" }}>
                                 {p.facteurs.map(f => (f.sens === "-" ? "↓ " : f.sens === "+" ? "↑ " : "") + f.nom).join(" · ")}
                               </div>
                             </div>
@@ -5616,16 +5833,16 @@ export default function App() {
                         .filter((h: any) => !h.remplace_nom && !cycle.includes(h.employe_nom));
                       if (aDesigner.length === 0) return null;
                       return (
-                        <div style={{ background: "#2a2410", border: "1px solid #f5a62355", borderRadius: "9px", padding: "0.6rem 0.7rem", marginBottom: "0.5rem" }}>
+                        <div style={{ background: "#fff4dc", border: "1px solid #f5a62355", borderRadius: "9px", padding: "0.6rem 0.7rem", marginBottom: "0.5rem" }}>
                           <div style={{ color: "#f5a623", fontSize: "0.7rem", fontWeight: 700, marginBottom: "0.4rem" }}>
 A travaillé sans être au planning — qui a été remplacé ?
                           </div>
                           {aDesigner.map((h: any) => (
                             <div key={h.id} style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.3rem", flexWrap: "wrap" }}>
                               <span style={{ ...pastilleEmp(h.employe_nom), fontSize: "0.72rem" }}>{h.employe_nom}</span>
-                              <span style={{ color: "#8a7a68", fontSize: "0.7rem" }}>remplace</span>
+                              <span style={{ color: "#8a6238", fontSize: "0.7rem" }}>remplace</span>
                               <select defaultValue="" onChange={e => { if (e.target.value) designerRemplaceHeures(h.id, e.target.value); }}
-                                style={{ background: "#1a1a1a", border: "1px solid #3a3a3a", color: "#f0d8b8", borderRadius: "7px", padding: "0.3rem 0.5rem", fontSize: "0.74rem", fontFamily: "'Poppins', sans-serif" }}>
+                                style={{ background: "#fff8f0", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "7px", padding: "0.3rem 0.5rem", fontSize: "0.74rem", fontFamily: "'Poppins', sans-serif" }}>
                                 <option value="">choisir…</option>
                                 {cycle.filter(n => n !== h.employe_nom).map(n => <option key={n} value={n}>{n}</option>)}
                               </select>
@@ -5669,12 +5886,12 @@ A travaillé sans être au planning — qui a été remplacé ?
           {horaireView === "remplacements" && (
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold" }}>Remplacements du mois</div>
+                <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold" }}>Remplacements du mois</div>
                 <input type="month" value={remplacementMois} onChange={e => setRemplacementMois(e.target.value)}
-                  style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.5rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif", outline: "none" }} />
+                  style={{ background: "#faebd7", border: "1.5px solid #3d1a0a", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.5rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif", outline: "none" }} />
               </div>
               {Object.keys(remplacementsParPersonne).length === 0 && (
-                <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucun remplacement sur cette période</div>
+                <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucun remplacement sur cette période</div>
               )}
               {(isAdmin
                 ? Object.entries(remplacementsParPersonne)
@@ -5691,8 +5908,8 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {stats.details.map((h: any) => (
                     <div key={h.id} style={{ borderTop: "1px solid #2a1a1a", paddingTop: "0.4rem", marginTop: "0.4rem", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem" }}>
                       <span style={{ color: "#777", textTransform: "capitalize" }}>{formatDateShort(normalizeDate(h.date))}</span>
-                      <span style={{ color: "#a07848" }}>remplacé par <span style={{ color: "#3d1a0a" }}>{h.employe_nom}</span></span>
-                      <span style={{ color: "#a07848" }}>{h.heure_debut.slice(0,5)}-{h.heure_fin.slice(0,5)}</span>
+                      <span style={{ color: "#8a6238" }}>remplacé par <span style={{ color: "#3d1a0a" }}>{h.employe_nom}</span></span>
+                      <span style={{ color: "#8a6238" }}>{h.heure_debut.slice(0,5)}-{h.heure_fin.slice(0,5)}</span>
                       {/* Supprimable seulement si l'entrée vient de `horaires` :
                           celles issues des heures déclarées portent un id « j… »
                           et se corrigent depuis la fiche du jour. */}
@@ -5709,7 +5926,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           {horaireView === "events" && (
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "5px" }}><PartyPopper size={14} /> Events du mois</div>
+                <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "5px" }}><PartyPopper size={14} /> Events du mois</div>
                 <div style={{ display: "flex", gap: "0.4rem" }}>
                   <input type="month" value={eventMois} onChange={e => setEventMois(e.target.value)}
                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.5rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif", outline: "none" }} />
@@ -5728,7 +5945,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   .sort((a, b) => normalizeDate(a.event_date).localeCompare(normalizeDate(b.event_date)));
 
                 if (moisPlanning.length === 0) {
-                  return <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucun event ce mois-ci</div>;
+                  return <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucun event ce mois-ci</div>;
                 }
 
                 return moisPlanning.map((ev: any) => {
@@ -5740,7 +5957,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.5rem" }}>
                         <div>
                           <div style={{ color: "#e8213a", fontSize: "0.95rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "6px" }}><PartyPopper size={15} /> {ev.label}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.78rem", marginTop: "0.2rem", textTransform: "capitalize", display: "flex", alignItems: "center", gap: "5px" }}>
+                          <div style={{ color: "#8a6238", fontSize: "0.78rem", marginTop: "0.2rem", textTransform: "capitalize", display: "flex", alignItems: "center", gap: "5px" }}>
                             <Calendar size={12} /> {formatDateShort(dateStr)}
                             {ev.stand && <span style={{ marginLeft: "0.5rem" }}>· {ev.stand === "event-1" ? "Event 1" : "Event 2"}</span>}
                           </div>
@@ -5751,7 +5968,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                           </span>
                           {isAdmin && (
                             <button onClick={() => handleDeleteEventPlanning(ev)}
-                              style={{ background: "none", border: "none", color: "#c8a878", cursor: "pointer", padding: 0 }}><Trash2 size={15} /></button>
+                              style={{ background: "none", border: "none", color: "#94703f", cursor: "pointer", padding: 0 }}><Trash2 size={15} /></button>
                           )}
                         </div>
                       </div>
@@ -5766,7 +5983,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                           {participants.map((it: any) => (
                             <span key={it.id} style={{ background: it.employe_nom === currentUser.prenom ? "#f0fff4" : "#faebd7", color: "#3d1a0a", borderRadius: "8px", padding: "0.3rem 0.7rem", fontSize: "0.82rem", border: `1px solid ${it.employe_nom === currentUser.prenom ? "#4caf5066" : "#f0d8b8"}`, display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
-                              <User size={12} color="#a07848" /> {it.employe_nom}
+                              <User size={12} color="#8a6238" /> {it.employe_nom}
                               {isAdmin && (
                                 <button onClick={() => handleDeleteEventWorker(it.id)}
                                   style={{ background: "none", border: "none", color: "#e57373", cursor: "pointer", fontSize: "0.85rem", padding: 0, lineHeight: 1 }}><X size={16} /></button>
@@ -5776,7 +5993,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         </div>
                       )}
                       {ev.note && (
-                        <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.5rem", borderTop: "1px solid #f0d8b8", paddingTop: "0.4rem", display: "flex", alignItems: "center", gap: "5px" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.5rem", borderTop: "1px solid #f0d8b8", paddingTop: "0.4rem", display: "flex", alignItems: "center", gap: "5px" }}>
                           <Star size={12} /> {ev.note}
                         </div>
                       )}
@@ -5793,7 +6010,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "90vh", overflowY: "auto" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "6px" }}><PartyPopper size={16} /> Nouvel event</div>
-                  <button onClick={() => setShowAddEvent(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                  <button onClick={() => setShowAddEvent(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
                 </div>
 
                 <input value={newEventLabel} onChange={e => setNewEventLabel(e.target.value)} placeholder="Nom de l'event (ex: Made in Asia 2026)..."
@@ -5809,7 +6026,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <option value="event-2">Event 2</option>
                 </select>
 
-                <div style={{ color: "#a07848", fontSize: "0.78rem", marginTop: "0.3rem", display: "flex", alignItems: "center", gap: "5px" }}><Users size={13} /> Pré-assigner des personnes <span style={{ color: "#c8a878" }}>(optionnel)</span></div>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", marginTop: "0.3rem", display: "flex", alignItems: "center", gap: "5px" }}><Users size={13} /> Pré-assigner des personnes <span style={{ color: "#94703f" }}>(optionnel)</span></div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                   {NOMS_EQUIPE.map(nom => {
                     const sel = newEventEmployes.includes(nom);
@@ -5866,17 +6083,17 @@ A travaillé sans être au planning — qui a été remplacé ?
                 return (
                   <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginBottom: "0.9rem" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem", marginBottom: "0.15rem" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.06em" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.06em" }}>
                         REMPLACEMENTS ENTRE GÉRANTS
                       </div>
                       <input type="month" value={remplacementMois} onChange={e => setRemplacementMois(e.target.value)}
                         style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.25rem 0.45rem", fontSize: "0.72rem", fontFamily: "'Poppins', sans-serif", flexShrink: 0, outline: "none" }} />
                     </div>
-                    <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
+                    <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
                       {nomDuMois} · {totalGeneral} remplacement{totalGeneral > 1 ? "s" : ""}
                       {totalEnPlus > 0 && <> · <span style={{ color: "#1f6e42", fontWeight: 700 }}>{totalEnPlus} jour{totalEnPlus > 1 ? "s" : ""} en plus</span></>}
                     </div>
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", fontSize: "0.6rem", color: "#c8a878", marginBottom: "0.3rem", paddingRight: "2px" }}>
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", fontSize: "0.6rem", color: "#94703f", marginBottom: "0.3rem", paddingRight: "2px" }}>
                       <span style={{ width: "30px", textAlign: "right" as const }}>remp.</span>
                       <span style={{ width: "38px", textAlign: "right" as const }}>en plus</span>
                     </div>
@@ -5898,7 +6115,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <div style={{ marginTop: "0.4rem", marginLeft: "1.2rem", borderLeft: "2px solid #1f6e4233", paddingLeft: "0.6rem" }}>
                             <div style={{ color: "#1f6e42", fontSize: "0.66rem", fontWeight: 700, marginBottom: "0.15rem" }}>JOURS EN PLUS</div>
                             {l.enPlus.map(d => (
-                              <div key={d} style={{ fontSize: "0.74rem", color: "#a07848", textTransform: "capitalize" as const, padding: "0.1rem 0" }}>
+                              <div key={d} style={{ fontSize: "0.74rem", color: "#8a6238", textTransform: "capitalize" as const, padding: "0.1rem 0" }}>
                                 {new Date(d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short", year: "2-digit" })}
                               </div>
                             ))}
@@ -5909,7 +6126,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <div style={{ color: "#c98a17", fontSize: "0.66rem", fontWeight: 700, marginBottom: "0.15rem" }}>S'EST FAIT REMPLACER</div>
                             {l.details.map(r => (
                               <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.74rem", padding: "0.12rem 0" }}>
-                                <span style={{ color: "#a07848", textTransform: "capitalize" as const }}>
+                                <span style={{ color: "#8a6238", textTransform: "capitalize" as const }}>
                                   {new Date(r.date + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short", year: "2-digit" })}
                                 </span>
                                 <span style={{ ...pastilleEmp(r.par), fontSize: "0.7rem" }}>{r.par}</span>
@@ -5919,7 +6136,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         )}
                       </div>
                     ))}
-                    <div style={{ color: "#c8a878", fontSize: "0.64rem", marginTop: "0.6rem", paddingTop: "0.5rem", borderTop: "1px dashed #f0e0cc" }}>
+                    <div style={{ color: "#94703f", fontSize: "0.64rem", marginTop: "0.6rem", paddingTop: "0.5rem", borderTop: "1px dashed #f0e0cc" }}>
                       {totalGeneral + totalEnPlus > 0
                         ? "Touche un nom pour voir les dates. « En plus » = les jours travaillés hors du cycle de base."
                         : "Rien de noté sur cette période."}
@@ -5930,7 +6147,7 @@ A travaillé sans être au planning — qui a été remplacé ?
 
               {/* Le sélecteur de mois est celui du bloc ci-dessus : un seul
                   réglage pilote tout l'onglet. */}
-              <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.75rem" }}>Heures du mois</div>
+              <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.75rem" }}>Heures du mois</div>
 
               {(() => {
                 const moisH = horaires.filter(h => normalizeDate(h.date).startsWith(remplacementMois));
@@ -6019,7 +6236,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         const remplacees = heuresRemplacees[nom];
                         const enPlus = heuresEnPlus[nom];
                         return (
-                          <div key={nom} style={{ background: "#fff8f0", border: `1px solid ${nom === currentUser.prenom ? "#f5c842" : "#1e1e1e"}`, borderRadius: "12px", padding: "1rem", marginBottom: "0.6rem" }}>
+                          <div key={nom} style={{ background: "#fff8f0", border: `1px solid ${nom === currentUser.prenom ? "#f5c842" : "#efe0c9"}`, borderRadius: "12px", padding: "1rem", marginBottom: "0.6rem" }}>
                             <div style={{ color: "#e8213a", fontSize: "0.9rem", fontWeight: "bold", marginBottom: "0.5rem" }}>
                               {nom} {nom === currentUser.prenom ? "· Moi" : ""}
                             </div>
@@ -6049,11 +6266,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                                 <div style={{ flex: 1, background: "#fff5e6", border: "1px solid #f5a62355", borderRadius: "8px", padding: "0.6rem 0.8rem" }}>
                                   <div style={{ color: "#e8213a", fontSize: "0.7rem", marginBottom: "0.2rem" }}>Events</div>
                                   <div style={{ color: "#e8213a", fontSize: "1.2rem", fontWeight: "bold" }}>+{eventsParPersonne[nom].count}</div>
-                                  <div style={{ color: "#a07848", fontSize: "0.7rem" }}>
+                                  <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>
                                     {eventsParPersonne[nom].count} event{eventsParPersonne[nom].count > 1 ? "s" : ""}
                                   </div>
                                   {eventsParPersonne[nom].details.slice(0, 3).map((ev: any) => (
-                                    <div key={ev.id} style={{ borderTop: "1px solid #f0d8b8", marginTop: "0.3rem", paddingTop: "0.3rem", fontSize: "0.7rem", color: "#a07848" }}>
+                                    <div key={ev.id} style={{ borderTop: "1px solid #f0d8b8", marginTop: "0.3rem", paddingTop: "0.3rem", fontSize: "0.7rem", color: "#8a6238" }}>
                                       {formatDateShort(normalizeDate(ev.event_date))} · {ev.event_label}
                                       {ev.event_stand && ` (${ev.event_stand})`}
                                     </div>
@@ -6182,7 +6399,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ background: "#fff5e6", border: "1.5px solid #f5a62355", borderRadius: "14px", padding: "0.85rem 1rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <div>
                           <div style={{ color: "#e8213a", fontSize: "0.75rem", fontWeight: "bold" }}>Events ce mois</div>
-                          <div style={{ color: "#a07848", fontSize: "0.7rem", marginTop: "0.2rem" }}>
+                          <div style={{ color: "#8a6238", fontSize: "0.7rem", marginTop: "0.2rem" }}>
                             {eventsParPersonne[nom].details.map((ev: any) =>
                               `${formatDateShort(normalizeDate(ev.event_date))} · ${ev.event_label}`
                             ).join(" · ")}
@@ -6192,7 +6409,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       </div>
                     )}
                     {/* Liste des jours */}
-                    <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "600" }}>Mes jours ce mois</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "600" }}>Mes jours ce mois</div>
                     {tousJours.map((j, idx) => (
                       <div key={idx} style={{
                         background: j.estRemplace ? "#fff5f5" : j.type === "extra" ? "#f0fff4" : j.type === "remplacement" ? "#f0f8ff" : j.dateStr === todayEmpStr ? "#f5fff8" : "#ffffff",
@@ -6213,11 +6430,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <div style={{ color: j.estRemplace ? "#e8213a" : j.type === "extra" ? "#4caf50" : j.type === "remplacement" ? "#6ab0ff" : "#f5a623", fontSize: "0.95rem", fontWeight: "700" }}>
                             {j.estRemplace ? "-" : j.type !== "normal" ? "+" : ""}{j.heures.toFixed(1)}h
                           </div>
-                          <div style={{ color: "#c8a878", fontSize: "0.7rem" }}>{j.debut}→{j.fin}</div>
+                          <div style={{ color: "#94703f", fontSize: "0.7rem" }}>{j.debut}→{j.fin}</div>
                         </div>
                       </div>
                     ))}
-                    {tousJours.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucun jour ce mois-ci</div>}
+                    {tousJours.length === 0 && <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucun jour ce mois-ci</div>}
                   </div>
                 );
               })()}
@@ -6232,7 +6449,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   const pts: any = {};
                   todoTaches.filter(t => t.statut === "fait" && t.completed_by).forEach(t => { pts[t.completed_by] = (pts[t.completed_by] || 0) + (t.points || 0); });
                   const sorted: any = Object.entries(pts).sort((a: any, b: any) => b[1] - a[1]).slice(0, 3);
-                  if (sorted.length === 0) return <div style={{ color: "#c8a878", fontSize: "0.85rem" }}>Aucune tâche complétée</div>;
+                  if (sorted.length === 0) return <div style={{ color: "#94703f", fontSize: "0.85rem" }}>Aucune tâche complétée</div>;
                   const medals = ["1er", "2e", "3e"];
                   return sorted.map(([nom, p]: any, i: number) => (
                     <div key={nom} style={{ display: "flex", justifyContent: "space-between", padding: "0.4rem 0", borderTop: i > 0 ? "1px solid #f0d8b8" : "none" }}>
@@ -6264,8 +6481,8 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold" }}>{a.type} · {a.attribuee_a}</div>
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.2rem" }}>{new Date(a.date_incident + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "numeric" })}</div>
-                      {a.note && <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.2rem" }}>{a.note}</div>}
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.2rem" }}>{new Date(a.date_incident + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "numeric" })}</div>
+                      {a.note && <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.2rem" }}>{a.note}</div>}
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.3rem" }}>
                       <div style={{ color: "#e8213a", fontSize: "1rem", fontWeight: "bold" }}>{parseFloat(a.montant).toFixed(2)}€</div>
@@ -6274,13 +6491,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                   </div>
                 </div>
               ))}
-              {amendes.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Aucune amende</div>}
+              {amendes.length === 0 && <div style={{ color: "#94703f", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Aucune amende</div>}
               {showAddAmende && (
                 <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 200, display: "flex", alignItems: "flex-end" }}>
                   <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "90vh", overflowY: "auto" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle amende</div>
-                      <button onClick={() => setShowAddAmende(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                      <button onClick={() => setShowAddAmende(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
                     </div>
                     <select value={amendeType} onChange={e => setAmendeType(e.target.value)} style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", fontFamily: "'Poppins', sans-serif" }}>
                       {amendeTypes.map(t => <option key={t.id} value={t.label}>{t.label}</option>)}
@@ -6318,54 +6535,35 @@ A travaillé sans être au planning — qui a été remplacé ?
       <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
         {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
 
-        {/* Header */}
-        <div style={{ background: "#fff8f0", padding: "1rem 1.2rem 0.5rem", borderBottom: "1.5px solid #f0d8b8", position: "sticky", top: 0, zIndex: 30 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-            <h1 style={{ color: "#e8213a", fontSize: "1.1rem", margin: 0, fontWeight: "bold", display: "flex", alignItems: "center", gap: "7px" }}><Wallet size={19} /> Finances</h1>
-            <button onClick={() => { loadFinances(); loadTodoTaches(); }} style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#a07848", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.8rem", cursor: "pointer" }}><RefreshCw size={16} /></button>
-          </div>
-          <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto", paddingBottom: "0.5rem" }}>
-            {/* Une seule rangée. « Essentiel » et « Stats » ouvrent tous deux le
-                Résumé, sur l'une ou l'autre de ses deux sections. */}
+        {page === "apayer" ? (
+          <EnTete Icon={ListChecks} titre="À payer" sous="Coche au fur et à mesure"
+            actions={<button onClick={() => allerA("finances", "sorties")} style={BTN_ENTETE}><Receipt size={15} /> Charges & dettes</button>} />
+        ) : (
+        <EnTete Icon={Wallet} titre="Finances" retour={() => allerA("menu")}
+          actions={<button onClick={() => { loadFinances(); loadTodoTaches(); if (financesView === "resume" && !financesEnMaintenance) loadVentes(); }} aria-label="Actualiser" style={BTN_ENTETE}><RefreshCw size={16} /></button>}>
+          <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto", paddingBottom: "0.1rem" }}>
+            {/* « Essentiel » et « Stats » ouvrent tous deux le Résumé, sur l'une ou
+                l'autre de ses deux sections. */}
             {[
-              {id:"essentiel", label:"Essentiel", Icon:Heart,      vue:"resume",  section:"essentiel"},
-              {id:"stats",     label:"Stats",     Icon:BarChart3,  vue:"resume",  section:"stats"},
-              // « Paie » a quitté la barre du bas pour laisser la place à
-              // « À payer » : elle se retrouve ici, et ce bouton change de PAGE.
-              {id:"paie",      label:"Paie",      Icon:FileText,   vue:"paie"},
-              {id:"sorties",   label:"Charges",   Icon:Receipt,    vue:"sorties"},
-              {id:"carte",     label:"Carte",     Icon:Utensils,   vue:"carte"},
-              {id:"event",     label:"Event",     Icon:PartyPopper,vue:"event"},
-              {id:"taches",    label:"Tâches",    Icon:ListChecks, vue:"taches"},
-              ...(canSeeCagnotte ? [{id:"cagnotte", label:"Cagnotte", Icon:Wallet, vue:"cagnotte"}] : []),
-              ...(canSeeMaroc ? [{id:"maroc", label:"Maroc", Icon:Target, vue:"maroc"}] : []),
-            ].map(tab => {
-              const actif = tab.section
-                ? financesView === "resume" && resumeSection === tab.section
-                : financesView === tab.vue;
+              { id: "essentiel", label: "Essentiel", Icon: Heart, vue: "resume", section: "essentiel" },
+              { id: "stats", label: "Stats", Icon: BarChart3, vue: "resume", section: "stats" },
+              { id: "sorties", label: "Charges", Icon: Receipt, vue: "sorties" },
+              { id: "carte", label: "Carte", Icon: Utensils, vue: "carte" },
+              { id: "event", label: "Event", Icon: PartyPopper, vue: "event" },
+              { id: "taches", label: "Tâches", Icon: ListChecks, vue: "taches" },
+              ...(canSeeCagnotte ? [{ id: "cagnotte", label: "Cagnotte", Icon: Wallet, vue: "cagnotte" }] : []),
+              ...(canSeeMaroc ? [{ id: "maroc", label: "Maroc", Icon: Target, vue: "maroc" }] : []),
+            ].map((tab: any) => {
+              const actif = financesView === tab.vue && (!tab.section || resumeSection === tab.section);
               return (
-              <button key={tab.id} onClick={() => {
-                  if (tab.vue === "paie") { setPage("paie"); loadFichesPaie(); loadUsers(); return; }
-                  setFinancesView(tab.vue as any);
-                  if (tab.section) { setResumeSection(tab.section); loadFinances(); }
-                  if (tab.vue === "sorties") loadFinances();
-                  if (tab.vue === "maroc") loadMaroc();
-                  if (tab.vue === "cagnotte") loadCagnotte();
-                  if (tab.vue === "apayer") {
-                    setCycleOffset(0);
-                    loadFinances();
-                    const d = debutCycle(new Date());
-                    loadCoches(isoLocal(d));
-                  }
-                  if (tab.vue === "carte") loadMenu();
-                  if (tab.vue === "event") { setEventView("historique"); setShowEventForm(false); loadEvents(); }
-                }}
-                style={{ background: actif ? "#e8213a" : "#fff", color: actif ? "#fff" : "#a07848", border: `1px solid ${actif ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "5px" }}>
-                <tab.Icon size={14} /> {tab.label}
-              </button>
-            );})}
+                <button key={tab.id} data-actif={actif ? "1" : undefined} onClick={() => allerA("finances", tab.vue, tab.section)} style={pastille(actif)}>
+                  <tab.Icon size={14} /> {tab.label}
+                </button>
+              );
+            })}
           </div>
-        </div>
+        </EnTete>
+        )}
 
         {/* ── À PAYER : la liste à cocher du cycle 11 → 10 ──────────────
             🔴 Le cycle ne suit PAS le mois calendaire : du 11 au 10. Entre le
@@ -6384,46 +6582,8 @@ A travaillé sans être au planning — qui a été remplacé ?
           const periode = isoLocal(debut);
           const aujourdhui = new Date(); aujourdhui.setHours(0, 0, 0, 0);
 
-          type L = { cle: string; nom: string; montant: number; date: Date | null;
-                     detail: string; famille: "dette" | "rappel" | "charge" };
-          const lignes: L[] = [];
-
-          // Dettes : seules celles qui ont un jour ET une mensualité.
-          dettes.filter(d => d.statut !== "regle" && parseFloat(d.montant_restant) > 0
-                          && d.jour_echeance && d.mensualite)
-            .forEach(d => lignes.push({
-              cle: `dette-${d.id}`, nom: d.nom, montant: parseFloat(d.mensualite),
-              date: dateDansCycle(debut, parseInt(d.jour_echeance, 10)),
-              detail: "Dette", famille: "dette",
-            }));
-
-          // Rappels : au trimestre, la ligne n'apparaît que si le dernier mois
-          // du trimestre tombe DANS ce cycle. Sinon on la paierait tous les mois.
-          rappels.forEach((r: any) => {
-            const j = parseInt(r.jour_echeance, 10);
-            if (!j || !r.montant) return;
-            const d = dateDansCycle(debut, j);
-            if (r.periodicite === "trimestriel" && d.getMonth() % 3 !== 2) return;
-            if (r.periodicite === "trimestriel_debut" && d.getMonth() % 3 !== 0) return;
-            lignes.push({
-              cle: `rappel-${r.id}`, nom: r.nom, montant: parseFloat(r.montant), date: d,
-              detail: r.periodicite === "mensuel" ? "Rappel" : "Trimestriel", famille: "rappel",
-            });
-          });
-
-          // 🔴 Une charge « couverte par un rappel » (cotisations, comptable, TVA)
-          // est volontairement ABSENTE d'ici : son vrai paiement est le rappel
-          // trimestriel ci-dessus. Elle reste dans finances_charges, donc dans le
-          // total des charges et le seuil de rentabilité — c'est seulement le
-          // double comptage de cet écran qu'on supprime.
-          // `masque_apayer` sort ce qui se paie en direct au fil de l'eau — les
-          // courses, réglées à chaque passage. Ce n'est pas un paiement mensuel
-          // qu'on peut oublier, donc une case à cocher n'a aucun sens dessus.
-          charges.filter((c: any) => !c.couvert_par_rappel && !c.masque_apayer).forEach((c: any) => lignes.push({
-            cle: `charge-${c.id}`, nom: c.nom, montant: parseFloat(c.montant) || 0,
-            date: c.jour_echeance ? dateDansCycle(debut, parseInt(c.jour_echeance, 10)) : null,
-            detail: c.jour_echeance ? "Charge" : "Charge sans date", famille: "charge",
-          }));
+          type L = LigneAPayer;
+          const lignes = lignesDuCycle(debut, dettes, rappels, charges);
 
           const estCoche = (cle: string) => coches.some((c: any) => c.cle === cle);
           const datees = lignes.filter(l => l.date).sort((a, b) => a.date!.getTime() - b.date!.getTime());
@@ -6454,11 +6614,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ color: "#3d1a0a", fontSize: "0.85rem", fontWeight: 700,
                     textDecoration: ok ? "line-through" : "none", opacity: ok ? 0.6 : 1 }}>{l.nom}</div>
-                  <div style={{ color: retard ? "#e8213a" : "#a07848", fontSize: "0.68rem", marginTop: "0.15rem", fontWeight: retard ? 700 : 400 }}>
+                  <div style={{ color: retard ? "#e8213a" : "#8a6238", fontSize: "0.68rem", marginTop: "0.15rem", fontWeight: retard ? 700 : 400 }}>
                     {l.date ? fmt(l.date) : "pas de date"} · {l.detail}{retard ? " · en retard" : ""}
                   </div>
                 </div>
-                <div style={{ color: ok ? "#a07848" : "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                <div style={{ color: ok ? "#8a6238" : "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold", whiteSpace: "nowrap" }}>
                   {eur(l.montant)} €
                 </div>
               </button>
@@ -6466,25 +6626,25 @@ A travaillé sans être au planning — qui a été remplacé ?
           };
 
           return (
-            <div style={{ padding: "0 1rem 1rem" }}>
+            <div style={{ padding: "0.9rem 1rem 1rem" }}>
               <div style={{ ...CARD, padding: "0.9rem 1rem", marginBottom: "0.8rem" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", marginBottom: "0.6rem" }}>
                   <button onClick={() => { const n = cycleOffset - 1;
                       setCycleOffset(n);
                       loadCoches(isoLocal(new Date(base.getFullYear(), base.getMonth() + n, 11))); }}
-                    style={{ background: "#fff8f0", border: "1px solid #efe0c9", borderRadius: "9px", width: "30px", height: "30px", cursor: "pointer", color: "#a07848", fontWeight: "bold" }}>‹</button>
+                    style={{ background: "#fff8f0", border: "1px solid #efe0c9", borderRadius: "9px", width: "30px", height: "30px", cursor: "pointer", color: "#8a6238", fontWeight: "bold" }}>‹</button>
                   <div style={{ textAlign: "center" }}>
                     <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold" }}>
                       {fmt(debut)} → {fmt(fin)}
                     </div>
-                    <div style={{ color: "#a07848", fontSize: "0.65rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.65rem" }}>
                       {cycleOffset === 0 ? "cycle en cours" : "autre cycle"} · du 11 au 10
                     </div>
                   </div>
                   <button onClick={() => { const n = cycleOffset + 1;
                       setCycleOffset(n);
                       loadCoches(isoLocal(new Date(base.getFullYear(), base.getMonth() + n, 11))); }}
-                    style={{ background: "#fff8f0", border: "1px solid #efe0c9", borderRadius: "9px", width: "30px", height: "30px", cursor: "pointer", color: "#a07848", fontWeight: "bold" }}>›</button>
+                    style={{ background: "#fff8f0", border: "1px solid #efe0c9", borderRadius: "9px", width: "30px", height: "30px", cursor: "pointer", color: "#8a6238", fontWeight: "bold" }}>›</button>
                 </div>
 
                 <div style={{ background: "#f4e8d6", borderRadius: "20px", height: "10px", overflow: "hidden", marginBottom: "0.5rem" }}>
@@ -6494,7 +6654,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <span style={{ color: "#1f6e42", fontWeight: 700 }}>{eur(paye)} € payés</span>
                   <span style={{ color: "#e8213a", fontWeight: 700 }}>{eur(reste)} € à payer</span>
                 </div>
-                <div style={{ color: "#c8a878", fontSize: "0.65rem", marginTop: "0.35rem" }}>
+                <div style={{ color: "#94703f", fontSize: "0.65rem", marginTop: "0.35rem" }}>
                   Total du cycle {eur(total)} € · {lignes.filter(l => estCoche(l.cle)).length} sur {lignes.length} cochés
                 </div>
                 {enRetard.length > 0 && (
@@ -6517,18 +6677,18 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <CalendarDays size={16} /> Mettre à jour mon calendrier · {datees.length} paiements
               </button>
 
-              <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>
+              <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>
                 À date fixe · {datees.length}
               </div>
               {datees.map(l => <Ligne key={l.cle} l={l} />)}
 
               {sansDate.length > 0 && (
                 <>
-                  <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, margin: "1rem 0 0.45rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, margin: "1rem 0 0.45rem" }}>
                     Sans date fixe · {sansDate.length} · {eur(sansDate.reduce((s, l) => s + l.montant, 0))} €
                   </div>
-                  <div style={{ color: "#c8a878", fontSize: "0.68rem", marginBottom: "0.5rem" }}>
-                    Salaires, courses, TVA… : pas de jour d'échéance en base, mais comptés dans le total.
+                  <div style={{ color: "#94703f", fontSize: "0.68rem", marginBottom: "0.5rem" }}>
+                    Pas de jour d'échéance encodé, mais comptés dans le total.
                   </div>
                   {sansDate.map(l => <Ligne key={l.cle} l={l} />)}
                 </>
@@ -6543,7 +6703,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             être additionnés — chaque mois est soldé par son dépôt. */}
         {financesView === "cagnotte" && canSeeCagnotte && (() => {
           const CARD = { background: "#ffffff", border: "1px solid #efe0c9", borderRadius: "16px", boxShadow: "0 1px 3px rgba(61,26,10,0.05)" } as const;
-          const LBL = { color: "#a07848", fontSize: "0.68rem", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" as const };
+          const LBL = { color: "#8a6238", fontSize: "0.68rem", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" as const };
           const eur = (n: number) => n.toLocaleString("fr-BE", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
           const MOIS_L = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 
@@ -6562,7 +6722,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           const totalMois = parMois[moisCourant]?.total || 0;
           const dejaSaisi = cagnotte.find(l => String(l.date).slice(0, 10) === cagDate);
 
-          return (<>
+          return (<div style={{ padding: "0.9rem 1rem", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
             {/* Le chiffre qui sert : ce qu'il reste à déposer ce mois-ci */}
             <div style={{ ...CARD, padding: "1rem", background: "linear-gradient(135deg,#1f6e42 0%,#2d8f58 100%)" }}>
               <div style={{ color: "#c8e8d4", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" as const }}>
@@ -6606,7 +6766,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             {/* Le détail du mois en cours */}
             <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
               <div style={{ ...LBL, marginBottom: "0.5rem" }}>Le détail du mois</div>
-              {duMois.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.78rem" }}>Rien encore ce mois-ci.</div>}
+              {duMois.length === 0 && <div style={{ color: "#94703f", fontSize: "0.78rem" }}>Rien encore ce mois-ci.</div>}
               {duMois.map(l => (
                 <div key={l.date} style={{ display: "flex", alignItems: "center", gap: "0.5rem", padding: "0.4rem 0", borderBottom: "1px solid #f6ecdc" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -6614,7 +6774,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       {new Date(String(l.date) + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}
                     </div>
                     {(l.note || l.saisi_par) && (
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>
                         {l.note}{l.note && l.saisi_par ? " · " : ""}{l.saisi_par}
                       </div>
                     )}
@@ -6633,21 +6793,21 @@ A travaillé sans être au planning — qui a été remplacé ?
             {moisTries.filter(m => m !== moisCourant).length > 0 && (
               <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                 <div style={{ ...LBL, marginBottom: "0.1rem" }}>Les mois passés</div>
-                <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.6rem" }}>
+                <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.6rem" }}>
                   Chaque mois est soldé par son dépôt — ces montants ne s'additionnent pas.
                 </div>
                 {moisTries.filter(m => m !== moisCourant).map(m => (
                   <div key={m} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "0.35rem 0", borderBottom: "1px solid #f6ecdc" }}>
                     <span style={{ color: "#3d1a0a", fontSize: "0.8rem", textTransform: "capitalize" as const }}>
                       {MOIS_L[Number(m.slice(5, 7)) - 1].toLowerCase()} {m.slice(0, 4)}
-                      <span style={{ color: "#c8a878", fontSize: "0.66rem" }}> · {parMois[m].n} j</span>
+                      <span style={{ color: "#94703f", fontSize: "0.66rem" }}> · {parMois[m].n} j</span>
                     </span>
                     <strong style={{ color: "#3d1a0a", fontSize: "0.85rem" }}>{eur(parMois[m].total)} €</strong>
                   </div>
                 ))}
               </div>
             )}
-          </>);
+          </div>);
         })()}
 
         {/* ── PROJET MAROC (privé : Abdel & Mohammed) ── */}
@@ -6698,7 +6858,7 @@ A travaillé sans être au planning — qui a été remplacé ?
 
           const champ = (label: string, key: string, suffixe = "", mode: "num" | "texte" | "date" = "num") => (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-              <label style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: 600 }}>{label}{suffixe && ` (${suffixe})`}</label>
+              <label style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: 600 }}>{label}{suffixe && ` (${suffixe})`}</label>
               <input
                 key={`${p?.id}-${key}`}
                 defaultValue={p?.[key] ?? ""}
@@ -6711,25 +6871,25 @@ A travaillé sans être au planning — qui a été remplacé ?
 
           const stat = (label: string, valeur: string, couleur = "#3d1a0a", sousTitre?: string) => (
             <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.7rem 0.8rem" }}>
-              <div style={{ color: "#a07848", fontSize: "0.7rem", fontWeight: 600 }}>{label}</div>
+              <div style={{ color: "#8a6238", fontSize: "0.7rem", fontWeight: 600 }}>{label}</div>
               <div style={{ color: couleur, fontSize: "1.05rem", fontWeight: "bold", marginTop: "0.15rem" }}>{valeur}</div>
-              {sousTitre && <div style={{ color: "#c8a878", fontSize: "0.66rem", marginTop: "0.15rem" }}>{sousTitre}</div>}
+              {sousTitre && <div style={{ color: "#94703f", fontSize: "0.66rem", marginTop: "0.15rem" }}>{sousTitre}</div>}
             </div>
           );
 
           return (
             <div style={{ padding: "0.8rem 1.1rem" }}>
               {marocLoading && <div style={{ textAlign: "center", padding: "2rem", color: "#e8213a" }}>Chargement...</div>}
-              {!marocLoading && !p && <div style={{ textAlign: "center", padding: "2rem", color: "#a07848" }}>Aucun projet trouvé.</div>}
+              {!marocLoading && !p && <div style={{ textAlign: "center", padding: "2rem", color: "#8a6238" }}>Aucun projet trouvé.</div>}
               {!marocLoading && p && (<>
-                <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.6rem 0.8rem", marginBottom: "0.8rem", display: "flex", alignItems: "center", gap: "7px", color: "#a07848", fontSize: "0.74rem" }}>
+                <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.6rem 0.8rem", marginBottom: "0.8rem", display: "flex", alignItems: "center", gap: "7px", color: "#8a6238", fontSize: "0.74rem" }}>
                   <Lock size={14} color="#e8213a" /> Projet privé — visible uniquement par Abdel & Mohammed. Chaque champ s'enregistre quand tu quittes la case.
                 </div>
 
                 <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.8rem" }}>
                   {[{ id: "projet", label: "Le projet", Icon: Target }, { id: "simulations", label: "Simulations", Icon: TrendingUp }].map(o => (
                     <button key={o.id} onClick={() => setMarocOnglet(o.id as any)}
-                      style={{ flex: 1, background: marocOnglet === o.id ? "#e8213a" : "#fff8f0", color: marocOnglet === o.id ? "#fff" : "#a07848", border: `1.5px solid ${marocOnglet === o.id ? "#e8213a" : "#f0d8b8"}`, borderRadius: "10px", padding: "0.55rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}>
+                      style={{ flex: 1, background: marocOnglet === o.id ? "#e8213a" : "#fff8f0", color: marocOnglet === o.id ? "#fff" : "#8a6238", border: `1.5px solid ${marocOnglet === o.id ? "#e8213a" : "#f0d8b8"}`, borderRadius: "10px", padding: "0.55rem", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}>
                       <o.Icon size={15} /> {o.label}
                     </button>
                   ))}
@@ -6769,7 +6929,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     {champ("Taux annuel", "emprunt_taux", "%")}
                     {champ("Durée", "emprunt_duree_mois", "mois")}
                   </div>
-                  <div style={{ marginTop: "0.7rem", color: "#a07848", fontSize: "0.76rem" }}>
+                  <div style={{ marginTop: "0.7rem", color: "#8a6238", fontSize: "0.76rem" }}>
                     Mensualité de crédit : <strong style={{ color: "#3d1a0a" }}>{eur(mensualite)}</strong> / mois
                   </div>
                 </div>
@@ -6779,12 +6939,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <div style={{ display: "flex", gap: "0.35rem", overflowX: "auto", marginBottom: "0.7rem" }}>
                     {SECTIONS.map(sec => (
                       <button key={sec.id} onClick={() => setMarocSection(sec.id)}
-                        style={{ background: marocSection === sec.id ? "#e8213a" : "#faebd7", color: marocSection === sec.id ? "#fff" : "#a07848", border: `1px solid ${marocSection === sec.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "18px", padding: "0.35rem 0.7rem", fontSize: "0.72rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+                        style={{ background: marocSection === sec.id ? "#e8213a" : "#faebd7", color: marocSection === sec.id ? "#fff" : "#8a6238", border: `1px solid ${marocSection === sec.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "18px", padding: "0.35rem 0.7rem", fontSize: "0.72rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
                         {sec.label}
                       </button>
                     ))}
                   </div>
-                  <div style={{ color: "#c8a878", fontSize: "0.7rem", marginBottom: "0.6rem" }}>{SECTIONS.find(s2 => s2.id === marocSection)?.hint}</div>
+                  <div style={{ color: "#94703f", fontSize: "0.7rem", marginBottom: "0.6rem" }}>{SECTIONS.find(s2 => s2.id === marocSection)?.hint}</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
                     {marocLignes.filter(l => l.type === marocSection).map(l => (
                       <div key={l.id} style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
@@ -6810,7 +6970,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 {/* Rentabilité */}
                 <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "14px", padding: "0.9rem", marginBottom: "0.8rem" }}>
                   <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.9rem", marginBottom: "0.2rem", display: "flex", alignItems: "center", gap: "6px" }}><TrendingUp size={17} /> Rentabilité</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.68rem", marginBottom: "0.7rem" }}>CA basé sur : {caSource}</div>
+                  <div style={{ color: "#94703f", fontSize: "0.68rem", marginBottom: "0.7rem" }}>CA basé sur : {caSource}</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
                     {stat("CA mensuel", eur(ca))}
                     {stat("Charges variables", eur(variables), "#3d1a0a", `dont food cost ${eur(foodCost)}`)}
@@ -6826,7 +6986,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ color: resultat >= objectif ? "#2e7d32" : "#b45309", fontSize: "0.8rem", fontWeight: "bold" }}>
                         Objectif {eur(objectif)}/mois — {resultat >= objectif ? `atteint (+${eur(resultat - objectif)})` : `il manque ${eur(objectif - resultat)}`}
                       </div>
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.25rem" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.25rem" }}>
                         Pour l'atteindre : {eur(caObjectif)} de CA/mois, soit {eur(caObjectifJour)}/jour
                       </div>
                     </div>
@@ -6854,7 +7014,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </>)}
 
                 {marocOnglet === "simulations" && (<>
-                  <div style={{ color: "#a07848", fontSize: "0.74rem", marginBottom: "0.7rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.74rem", marginBottom: "0.7rem" }}>
                     Teste un scénario : « avec X € par jour, ça donne combien de bénéfice ? ». Chaque simulation est enregistrée et reste modifiable.
                   </div>
                   <button onClick={ajouterMarocScenario}
@@ -6863,7 +7023,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   </button>
 
                   {marocScenarios.length === 0 && (
-                    <div style={{ textAlign: "center", padding: "2rem", color: "#c8a878", fontSize: "0.85rem" }}>Aucune simulation enregistrée.</div>
+                    <div style={{ textAlign: "center", padding: "2rem", color: "#94703f", fontSize: "0.85rem" }}>Aucune simulation enregistrée.</div>
                   )}
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
@@ -6882,7 +7042,7 @@ A travaillé sans être au planning — qui a été remplacé ?
 
                       const champSc = (label: string, key: string, suffixe = "") => (
                         <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                          <label style={{ color: "#a07848", fontSize: "0.7rem", fontWeight: 600 }}>{label}{suffixe && ` (${suffixe})`}</label>
+                          <label style={{ color: "#8a6238", fontSize: "0.7rem", fontWeight: 600 }}>{label}{suffixe && ` (${suffixe})`}</label>
                           {/* la valeur est dans la key : la case se rafraîchit si le champ est
                               modifié indirectement (ex. CA/jour recalculé depuis le CA mensuel) */}
                           <input key={`sc-${sc.id}-${key}-${sc[key]}`} defaultValue={sc[key]} inputMode="decimal"
@@ -6896,11 +7056,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <div onClick={() => setMarocScenarioOpen(ouvert ? null : sc.id)} style={{ padding: "0.8rem 0.9rem", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.6rem" }}>
                             <div style={{ minWidth: 0 }}>
                               <div style={{ color: "#3d1a0a", fontWeight: "bold", fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sc.nom || "Sans nom"}</div>
-                              <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.15rem" }}>{eur(num(sc.ca_jour))}/jour × {jrs || 0} j = {eur(caSc)}/mois</div>
+                              <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.15rem" }}>{eur(num(sc.ca_jour))}/jour × {jrs || 0} j = {eur(caSc)}/mois</div>
                             </div>
                             <div style={{ textAlign: "right" as const, flexShrink: 0 }}>
                               <div style={{ color: benefSc >= 0 ? "#2e7d32" : "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>{eur(benefSc)}</div>
-                              <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>bénéfice / mois</div>
+                              <div style={{ color: "#94703f", fontSize: "0.66rem" }}>bénéfice / mois</div>
                             </div>
                             <ChevronRight size={17} color="#c8a878" style={{ transform: ouvert ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }} />
                           </div>
@@ -6908,7 +7068,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                           {ouvert && (
                             <div style={{ padding: "0 0.9rem 0.9rem", borderTop: "1.5px solid #f0d8b8" }}>
                               <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", margin: "0.8rem 0" }}>
-                                <label style={{ color: "#a07848", fontSize: "0.7rem", fontWeight: 600 }}>Nom de la simulation</label>
+                                <label style={{ color: "#8a6238", fontSize: "0.7rem", fontWeight: 600 }}>Nom de la simulation</label>
                                 <input key={`sc-${sc.id}-nom`} defaultValue={sc.nom} placeholder="ex: Scénario prudent"
                                   onBlur={e => saveMarocScenario(sc, { nom: e.target.value })}
                                   style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.55rem 0.7rem", borderRadius: "8px", fontSize: "0.88rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
@@ -6919,7 +7079,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                                 {/* CA mensuel saisissable directement : on reconvertit en CA/jour,
                                     qui reste la donnée stockée. Les deux cases restent donc cohérentes. */}
                                 <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                                  <label style={{ color: "#a07848", fontSize: "0.7rem", fontWeight: 600 }}>ou CA mensuel directement (€/mois)</label>
+                                  <label style={{ color: "#8a6238", fontSize: "0.7rem", fontWeight: 600 }}>ou CA mensuel directement (€/mois)</label>
                                   <input key={`sc-${sc.id}-camois-${sc.ca_jour}-${sc.jours_ouverts_mois}`}
                                     defaultValue={caSc ? Math.round(caSc) : ""} inputMode="decimal" placeholder="ex: 30000"
                                     onBlur={e => {
@@ -6928,7 +7088,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                                       saveMarocScenario(sc, jrs > 0 ? { ca_jour: v / j } : { ca_jour: v / j, jours_ouverts_mois: 30 });
                                     }}
                                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.55rem 0.7rem", borderRadius: "8px", fontSize: "0.88rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
-                                  <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>
+                                  <div style={{ color: "#94703f", fontSize: "0.66rem" }}>
                                     Met à jour le CA par jour tout seul{jrs > 0 ? ` (÷ ${jrs} jours)` : " (30 jours par défaut)"}.
                                   </div>
                                 </div>
@@ -6957,14 +7117,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                                   <div style={{ color: benefSc >= objSc ? "#2e7d32" : "#b45309", fontSize: "0.8rem", fontWeight: "bold" }}>
                                     Objectif {eur(objSc)}/mois — {benefSc >= objSc ? `atteint (+${eur(benefSc - objSc)})` : `il manque ${eur(objSc - benefSc)}`}
                                   </div>
-                                  <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.25rem" }}>
+                                  <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.25rem" }}>
                                     CA nécessaire : {eur(caReqJour)} par jour
                                   </div>
                                 </div>
                               )}
 
                               <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", marginTop: "0.8rem" }}>
-                                <label style={{ color: "#a07848", fontSize: "0.7rem", fontWeight: 600 }}>Notes</label>
+                                <label style={{ color: "#8a6238", fontSize: "0.7rem", fontWeight: 600 }}>Notes</label>
                                 <textarea key={`sc-${sc.id}-notes`} defaultValue={sc.notes || ""} rows={3} placeholder="Hypothèses, remarques..."
                                   onBlur={e => saveMarocScenario(sc, { notes: e.target.value })}
                                   style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.6rem", borderRadius: "8px", fontSize: "0.83rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif", resize: "vertical" as const }} />
@@ -6998,22 +7158,22 @@ A travaillé sans être au planning — qui a été remplacé ?
               </div>
               <div style={{ display: "flex", gap: "1.2rem", marginTop: "0.6rem", flexWrap: "wrap" as const }}>
                 <div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>Charges fixes</div>
+                  <div style={{ color: "#e3c9a4", fontSize: "0.66rem" }}>Charges fixes</div>
                   <div style={{ color: "#fff", fontSize: "0.95rem", fontWeight: 700 }}>{totalChargesFixes.toLocaleString("fr-BE", { maximumFractionDigits: 0 })} €</div>
                 </div>
                 <div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>Remboursements dettes</div>
+                  <div style={{ color: "#e3c9a4", fontSize: "0.66rem" }}>Remboursements dettes</div>
                   <div style={{ color: "#fff", fontSize: "0.95rem", fontWeight: 700 }}>{totalMensualites.toLocaleString("fr-BE", { maximumFractionDigits: 0 })} €</div>
                 </div>
                 <div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>Soit par jour</div>
+                  <div style={{ color: "#e3c9a4", fontSize: "0.66rem" }}>Soit par jour</div>
                   <div style={{ color: "#8fd6a6", fontSize: "0.95rem", fontWeight: 700 }}>{Math.round((totalChargesFixes + totalMensualites) / 30).toLocaleString("fr-BE")} €</div>
                 </div>
               </div>
             </div>
             <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.9rem 1rem", marginBottom: "1rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
-                <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "600" }}>1 · CHARGES FIXES / MOIS</div>
+                <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "600" }}>1 · CHARGES FIXES / MOIS</div>
                 <div style={{ color: "#3d1a0a", fontSize: "1.4rem", fontWeight: "bold" }}>{totalChargesFixes.toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</div>
               </div>
               <button onClick={() => { setNewChargeNom(""); setNewChargeMontant(""); setNewChargeCategorie("autre"); setShowAddCharge(true); }}
@@ -7021,12 +7181,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <Plus size={14} /> Ajouter
               </button>
             </div>
-            {charges.length === 0 && <div style={{ color: "#c8a878", textAlign: "center", padding: "2rem" }}>Aucune charge enregistrée</div>}
+            {charges.length === 0 && <div style={{ color: "#94703f", textAlign: "center", padding: "2rem" }}>Aucune charge enregistrée</div>}
             {charges.map(c => (
               <div key={c.id} style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.8rem 1rem", marginBottom: "0.5rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "600" }}>{c.nom}</div>
-                  <div style={{ color: "#a07848", fontSize: "0.7rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>
                     {c.categorie}
                     {c.jour_echeance && (
                       <> · <strong style={{ color: "#3d1a0a" }}>le {c.jour_echeance} du mois</strong></>
@@ -7036,8 +7196,8 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                   <div style={{ color: "#e8213a", fontSize: "0.95rem", fontWeight: "bold" }}>{parseFloat(c.montant).toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</div>
-                  <button onClick={() => setEditingCharge({ ...c })} style={{ background: "none", color: "#a07848", border: "none", cursor: "pointer" }}><Pencil size={15} /></button>
-                  <button onClick={() => handleDeleteCharge(c.id)} style={{ background: "none", color: "#c8a878", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
+                  <button onClick={() => setEditingCharge({ ...c })} style={{ background: "none", color: "#8a6238", border: "none", cursor: "pointer" }}><Pencil size={15} /></button>
+                  <button onClick={() => handleDeleteCharge(c.id)} style={{ background: "none", color: "#94703f", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
                 </div>
               </div>
             ))}
@@ -7073,18 +7233,18 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <>
                       {initTot > 0 && (
                         <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.8rem 1rem", marginBottom: "0.7rem" }}>
-                          <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>Depuis le début</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>Depuis le début</div>
                           <div style={{ background: "#f4e8d6", borderRadius: "20px", height: "10px", overflow: "hidden", marginBottom: "0.45rem" }}>
                             <div style={{ width: `${Math.min(100, (payeTot / initTot) * 100)}%`, height: "10px", background: "#4caf50" }} />
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem" }}>
                             <span style={{ color: "#1f6e42", fontWeight: 700 }}>
                               {payeTot.toLocaleString("fr-BE", { maximumFractionDigits: 0 })} € remboursés
-                              <span style={{ color: "#a07848", fontWeight: 400 }}> · {((payeTot / initTot) * 100).toFixed(0)} %</span>
+                              <span style={{ color: "#8a6238", fontWeight: 400 }}> · {((payeTot / initTot) * 100).toFixed(0)} %</span>
                             </span>
                             <span style={{ color: "#e8213a", fontWeight: 700 }}>{restTot.toLocaleString("fr-BE", { maximumFractionDigits: 0 })} € restants</span>
                           </div>
-                          <div style={{ color: "#c8a878", fontSize: "0.62rem", marginTop: "0.35rem" }}>
+                          <div style={{ color: "#94703f", fontSize: "0.62rem", marginTop: "0.35rem" }}>
                             Sur {initTot.toLocaleString("fr-BE", { maximumFractionDigits: 0 })} € empruntés au total · une dette réglée reste comptée ici
                           </div>
                         </div>
@@ -7115,7 +7275,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.5rem" }}>
                               <div style={{ flex: 1 }}>
                                 <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "bold" }}>{d.nom}</div>
-                                <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.2rem" }}>
+                                <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.2rem" }}>
                                   {d.categorie} {d.avec_plan && d.mensualite && <span style={{ color: "#4caf50" }}>· Plan {parseFloat(d.mensualite).toFixed(0)}€/mois</span>}
                                   {!d.avec_plan && <span style={{ color: "#e8213a" }}> · Pas de plan</span>}
                                 </div>
@@ -7123,7 +7283,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                                     pilote la trésorerie, la date de fin est ce qui dit
                                     quand l'effort mensuel retombe. */}
                                 {(d.jour_echeance || d.date_fin || d.creancier) && (
-                                  <div style={{ color: "#a07848", fontSize: "0.7rem", marginTop: "0.25rem", lineHeight: 1.5 }}>
+                                  <div style={{ color: "#8a6238", fontSize: "0.7rem", marginTop: "0.25rem", lineHeight: 1.5 }}>
                                     {d.jour_echeance && (
                                       <div>
                                         <strong style={{ color: "#3d1a0a" }}>Le {d.jour_echeance} du mois</strong>
@@ -7141,14 +7301,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                                           ` · ${Math.ceil(restant / parseFloat(d.mensualite))} échéance${Math.ceil(restant / parseFloat(d.mensualite)) > 1 ? "s" : ""} restante${Math.ceil(restant / parseFloat(d.mensualite)) > 1 ? "s" : ""}`}
                                       </div>
                                     )}
-                                    {d.creancier && <div style={{ color: "#c8a878" }}>→ {d.creancier}</div>}
-                                    {d.societe && <div style={{ color: "#c8a878" }}>Payé par {d.societe}</div>}
+                                    {d.creancier && <div style={{ color: "#94703f" }}>→ {d.creancier}</div>}
+                                    {d.societe && <div style={{ color: "#94703f" }}>Payé par {d.societe}</div>}
                                   </div>
                                 )}
                               </div>
                               <div style={{ textAlign: "right" }}>
                                 <div style={{ color: "#e8213a", fontSize: "1rem", fontWeight: "bold" }}>{restant.toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</div>
-                                <div style={{ color: "#c8a878", fontSize: "0.68rem" }}>/ {montant.toLocaleString("fr-BE")} €</div>
+                                <div style={{ color: "#94703f", fontSize: "0.68rem" }}>/ {montant.toLocaleString("fr-BE")} €</div>
                               </div>
                             </div>
                             <div style={{ background: "#f0d8b8", borderRadius: "4px", height: "6px", marginBottom: "0.6rem" }}>
@@ -7156,11 +7316,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                             </div>
                             <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                               <button onClick={() => { setPaiementPartiel(""); setEditingDette(d); }}
-                                style={{ background: "#faebd7", color: "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                style={{ background: "#faebd7", color: "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                                 <HandCoins size={13} /> Payer partiel
                               </button>
                               <button onClick={() => setEditDetteForm({ ...d })}
-                                style={{ background: "#faebd7", color: "#a07848", border: "1.5px solid #f5c842", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                style={{ background: "#faebd7", color: "#8a6238", border: "1.5px solid #f5c842", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                                 <Pencil size={13} /> Modifier
                               </button>
                               <button onClick={() => handleReglerDette(d.id)}
@@ -7169,13 +7329,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                               </button>
                               {d.iban && d.mensualite && (
                                 <button onClick={() => setQrOuvert(qrOuvert === `d${d.id}` ? null : `d${d.id}`)}
-                                  style={{ background: qrOuvert === `d${d.id}` ? "#3d1a0a" : "#faebd7", color: qrOuvert === `d${d.id}` ? "#fff8f0" : "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                  style={{ background: qrOuvert === `d${d.id}` ? "#3d1a0a" : "#faebd7", color: qrOuvert === `d${d.id}` ? "#fff8f0" : "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                                   <Banknote size={13} /> Payer
                                 </button>
                               )}
                               {d.jour_echeance && d.mensualite && (
                                 <button onClick={() => telechargerIcs([d], `${d.nom.replace(/[^\w]+/g, "-").toLowerCase()}.ics`).then(flash)}
-                                  style={{ background: "#faebd7", color: "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                  style={{ background: "#faebd7", color: "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.75rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                                   <CalendarDays size={13} /> Calendrier
                                 </button>
                               )}
@@ -7195,14 +7355,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                           uniquement pour ne pas être oubliés. */}
                       {rappels.length > 0 && (
                         <div style={{ marginTop: "1rem" }}>
-                          <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>
+                          <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.45rem" }}>
                             Rappels de paiement · hors dettes
                           </div>
                           {rappels.map((r: any) => (
                             <div key={r.id} style={{ background: "#fff8f0", border: "1.5px dashed #f0d8b8", borderRadius: "12px", padding: "0.8rem 1rem", marginBottom: "0.5rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.6rem" }}>
                               <div style={{ minWidth: 0 }}>
                                 <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold" }}>{r.nom}</div>
-                                <div style={{ color: "#a07848", fontSize: "0.7rem", marginTop: "0.2rem" }}>
+                                <div style={{ color: "#8a6238", fontSize: "0.7rem", marginTop: "0.2rem" }}>
                                   {r.periodicite === "trimestriel"
                                     ? `Le ${r.jour_echeance} du dernier mois du trimestre`
                                     : `Le ${r.jour_echeance} du mois`} · prochaine le{" "}
@@ -7218,13 +7378,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                                   {parseFloat(r.montant).toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €
                                 </div>
                                 <button onClick={() => telechargerIcs([rappelEnEcheance(r)], `${r.nom.replace(/[^\w]+/g, "-").toLowerCase()}.ics`).then(flash)}
-                                  style={{ background: "none", color: "#a07848", border: "none", padding: "0.2rem 0", fontSize: "0.72rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                  style={{ background: "none", color: "#8a6238", border: "none", padding: "0.2rem 0", fontSize: "0.72rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                                   <CalendarDays size={12} /> Calendrier
                                 </button>
                               </div>
                             </div>
                           ))}
-                          <div style={{ color: "#c8a878", fontSize: "0.62rem" }}>
+                          <div style={{ color: "#94703f", fontSize: "0.62rem" }}>
                             Comptés dans aucun total de cet écran — ni dette, ni charge de Rue Neuve.
                           </div>
                         </div>
@@ -7252,7 +7412,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               <Wrench size={30} color="#c98a17" />
             </div>
             <div style={{ color: "#3d1a0a", fontSize: "1.1rem", fontWeight: 800, marginBottom: "0.5rem" }}>Travaux en cours</div>
-            <div style={{ color: "#a07848", fontSize: "0.85rem", lineHeight: 1.55, maxWidth: "300px" }}>
+            <div style={{ color: "#8a6238", fontSize: "0.85rem", lineHeight: 1.55, maxWidth: "300px" }}>
               Essentiel et Stats sont en maintenance le temps qu'on refasse les calculs.
               Les autres onglets restent disponibles.
             </div>
@@ -7277,7 +7437,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           const fmt = (n: number) => n.toLocaleString("fr-BE", { maximumFractionDigits: 0 });
 
           const CARD = { background: "#ffffff", border: "1px solid #efe0c9", borderRadius: "16px", boxShadow: "0 1px 3px rgba(61,26,10,0.05)" } as const;
-          const LBL = { color: "#a07848", fontSize: "0.68rem", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" as const };
+          const LBL = { color: "#8a6238", fontSize: "0.68rem", fontWeight: 600, letterSpacing: "0.4px", textTransform: "uppercase" as const };
 
           // Points à améliorer (générés automatiquement)
           const points: { titre: string; detail: string; niveau: "danger"|"warn"|"ok" }[] = [];
@@ -7441,7 +7601,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ ...CARD, padding: "0.85rem", textAlign: "center" as const }}>
               <div style={LBL}>{label}</div>
               <div style={{ color, fontSize: "1.35rem", fontWeight: 800, marginTop: "0.15rem" }}>{val}</div>
-              <div style={{ color: "#c8a878", fontSize: "0.65rem" }}>{sub}</div>
+              <div style={{ color: "#94703f", fontSize: "0.65rem" }}>{sub}</div>
             </div>
           );
 
@@ -7804,7 +7964,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     { id: "finance",  label: "Charges & dettes", Icon: Banknote },
                   ].map(t => (
                     <button key={t.id} onClick={() => setStatsTheme(t.id as any)}
-                      style={{ background: statsTheme === t.id ? "#3d1a0a" : "#fff", color: statsTheme === t.id ? "#fff" : "#a07848", border: `1px solid ${statsTheme === t.id ? "#3d1a0a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.8rem", fontSize: "0.75rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif", display: "flex", alignItems: "center", gap: "4px", flexShrink: 0, whiteSpace: "nowrap" as const }}>
+                      style={{ background: statsTheme === t.id ? "#3d1a0a" : "#fff", color: statsTheme === t.id ? "#fff" : "#8a6238", border: `1px solid ${statsTheme === t.id ? "#3d1a0a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.8rem", fontSize: "0.75rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif", display: "flex", alignItems: "center", gap: "4px", flexShrink: 0, whiteSpace: "nowrap" as const }}>
                       <t.Icon size={13} /> {t.label}
                     </button>
                   ))}
@@ -7830,7 +7990,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       const st = statMois(k)!;
                       return (
                         <button key={k} onClick={() => setMoisChoisi(k)}
-                          style={{ background: actif ? "#3d1a0a" : "#fff", color: actif ? "#fff" : "#a07848", border: `1px solid ${actif ? "#3d1a0a" : "#efe0c9"}`, borderRadius: "10px", padding: "0.35rem 0.6rem", fontSize: "0.72rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Poppins', sans-serif", flexShrink: 0, whiteSpace: "nowrap" as const, textTransform: "capitalize" as const }}>
+                          style={{ background: actif ? "#3d1a0a" : "#fff", color: actif ? "#fff" : "#8a6238", border: `1px solid ${actif ? "#3d1a0a" : "#efe0c9"}`, borderRadius: "10px", padding: "0.35rem 0.6rem", fontSize: "0.72rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Poppins', sans-serif", flexShrink: 0, whiteSpace: "nowrap" as const, textTransform: "capitalize" as const }}>
                           {MOIS_COURT[st.mois - 1]} {k.slice(2, 4)}
                         </button>
                       );
@@ -7843,7 +8003,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ color: "#fff", fontSize: "1.9rem", fontWeight: 800, lineHeight: 1.15 }}>
                       {fmt(mCourant.caTot)} €
                     </div>
-                    <div style={{ color: "#c8a878", fontSize: "0.7rem", marginBottom: "0.7rem" }}>
+                    <div style={{ color: "#e3c9a4", fontSize: "0.7rem", marginBottom: "0.7rem" }}>
                       {mCourant.jours} jours d'ouverture · caisse et Uber inclus
                       {joursReleves > 0 && (joursReleves >= mCourant.jours
                         ? " · relevé chaque soir"
@@ -7864,7 +8024,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         </div>
                       ))}
                     </div>
-                    <div style={{ color: "#c8a878", fontSize: "0.64rem", marginTop: "0.6rem", paddingTop: "0.5rem", borderTop: "1px solid #ffffff1a" }}>
+                    <div style={{ color: "#e3c9a4", fontSize: "0.64rem", marginTop: "0.6rem", paddingTop: "0.5rem", borderTop: "1px solid #ffffff1a" }}>
                       Évolutions aux bornes, par rapport à {mPrecedent ? MOIS_LONG[mPrecedent.mois - 1].toLowerCase() : "—"}
                       {mAnnePassee && <> · sur un an : <strong style={{ color: dAn != null && dAn >= 0 ? "#8fd6a6" : "#ff9b9b" }}>{pct(dAn)}</strong></>}
                     </div>
@@ -7879,7 +8039,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                           <div>
                             <div style={{ ...LBL }}>Face au seuil de {fmt(objJour)} €/jour</div>
-                            <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>
+                            <div style={{ color: "#94703f", fontSize: "0.66rem" }}>
                               {ok ? "Charges et dettes couvertes" : "Mois déficitaire sur les sorties"}
                             </div>
                           </div>
@@ -7887,7 +8047,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <div style={{ color: ok ? "#1f6e42" : "#e8213a", fontSize: "1.2rem", fontWeight: 800 }}>
                               {ecart >= 0 ? "+" : ""}{fmt(ecart)} €
                             </div>
-                            <div style={{ color: "#c8a878", fontSize: "0.62rem" }}>sur le mois</div>
+                            <div style={{ color: "#94703f", fontSize: "0.62rem" }}>sur le mois</div>
                           </div>
                         </div>
                       );
@@ -7915,7 +8075,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     return (
                       <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                         <div style={{ ...LBL, marginBottom: "0.1rem" }}>D'où vient l'écart</div>
-                        <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
+                        <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
                           Contre {refAn ? MOIS_LONG[ref.mois - 1].toLowerCase() + " " + ref.k.slice(0, 4) + " · même mois, saison neutralisée"
                                         : MOIS_LONG[ref.mois - 1].toLowerCase() + " · mois précédent, la saison n'est PAS neutralisée"}
                         </div>
@@ -7930,14 +8090,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <div style={{ background: "#f4e8d6", borderRadius: "20px", height: "8px", margin: "0.2rem 0 0.15rem", display: "flex", justifyContent: x.v >= 0 ? "flex-start" : "flex-end" }}>
                               <div style={{ width: `${(Math.abs(x.v) / amp) * 100}%`, height: "8px", borderRadius: "20px", background: x.v >= 0 ? "#1f6e42" : "#e8213a" }} />
                             </div>
-                            <div style={{ color: "#c8a878", fontSize: "0.63rem" }}>{x.d}</div>
+                            <div style={{ color: "#94703f", fontSize: "0.63rem" }}>{x.d}</div>
                           </div>
                         ))}
                         <div style={{ marginTop: "0.5rem", paddingTop: "0.5rem", borderTop: "1px dashed #f0e0cc", display: "flex", justifyContent: "space-between", fontSize: "0.78rem" }}>
-                          <span style={{ color: "#a07848", fontWeight: 600 }}>Écart total aux bornes</span>
+                          <span style={{ color: "#8a6238", fontWeight: 600 }}>Écart total aux bornes</span>
                           <span style={{ color: tot >= 0 ? "#1f6e42" : "#e8213a", fontWeight: 800 }}>{tot >= 0 ? "+" : ""}{fmt(tot)} € sur le mois</span>
                         </div>
-                        <div style={{ color: "#a07848", fontSize: "0.68rem", lineHeight: 1.45, marginTop: "0.45rem", background: "#fdf6ec", borderRadius: "8px", padding: "0.45rem 0.55rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.68rem", lineHeight: 1.45, marginTop: "0.45rem", background: "#fdf6ec", borderRadius: "8px", padding: "0.45rem 0.55rem" }}>
                           {Math.abs(effFreq) > Math.abs(effTicket) * 1.5
                             ? "Ce mois-ci, c'est surtout le nombre de clients qui fait l'écart, pas ce que chacun dépense."
                             : Math.abs(effTicket) > Math.abs(effFreq) * 1.5
@@ -7953,7 +8113,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                           bas « De quoi le ticket est fait » (articles par commande, suppléments) et « Le taux de menu
                           contre sa tendance » — ils peuvent dire l'inverse, et c'est arrivé.
                         </div>
-                        <div style={{ color: "#c8a878", fontSize: "0.62rem", marginTop: "0.4rem" }}>
+                        <div style={{ color: "#94703f", fontSize: "0.62rem", marginTop: "0.4rem" }}>
                           Marge indicative sur cet écart : {tot >= 0 ? "+" : ""}{fmt(tot * 0.72)} € (72 % après matière)
                         </div>
                       </div>
@@ -7964,19 +8124,19 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {dowMois.length > 2 && (
                     <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                       <div style={{ ...LBL, marginBottom: "0.1rem" }}>Par jour de semaine</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Tout compris · trait = seuil</div>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Tout compris · trait = seuil</div>
                       {dowMois.map(x => {
                         const sous = x.moy < objJour;
                         return (
                           <div key={x.dow} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.3rem" }}>
-                            <span style={{ width: "62px", color: "#a07848", fontSize: "0.7rem", flexShrink: 0 }}>{JOURS_L[x.dow].slice(0, 3)}. <span style={{ color: "#c8a878" }}>×{x.j}</span></span>
+                            <span style={{ width: "62px", color: "#8a6238", fontSize: "0.7rem", flexShrink: 0 }}>{JOURS_L[x.dow].slice(0, 3)}. <span style={{ color: "#94703f" }}>×{x.j}</span></span>
                             <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px", position: "relative" as const }}>
                               <div style={{ width: `${(x.moy / maxDowMois) * 100}%`, height: "9px", borderRadius: "20px", background: sous ? "#e8213a" : "#1f6e42" }} />
                               <div style={{ position: "absolute" as const, left: `${Math.min(100, (objJour / maxDowMois) * 100)}%`, top: "-3px", width: "2px", height: "15px", background: "#3d1a0a" }} />
                             </div>
                             <span style={{ width: "48px", textAlign: "right" as const, fontSize: "0.74rem", fontWeight: 700, color: sous ? "#e8213a" : "#1f6e42" }}>{fmt(x.moy)} €</span>
-                            <span style={{ width: "40px", textAlign: "right" as const, fontSize: "0.66rem", color: "#a07848" }}>{x.cmd.toFixed(0)} cmd</span>
-                            <span style={{ width: "44px", textAlign: "right" as const, fontSize: "0.64rem", color: "#c8a878" }}>{x.ticket.toFixed(2)} €</span>
+                            <span style={{ width: "40px", textAlign: "right" as const, fontSize: "0.66rem", color: "#8a6238" }}>{x.cmd.toFixed(0)} cmd</span>
+                            <span style={{ width: "44px", textAlign: "right" as const, fontSize: "0.64rem", color: "#94703f" }}>{x.ticket.toFixed(2)} €</span>
                           </div>
                         );
                       })}
@@ -7992,15 +8152,15 @@ A travaillé sans être au planning — qui a été remplacé ?
                               { l: JOURS_L[lo.dow], v: lo.cmd.toFixed(0), s: "le plus calme" },
                             ].map(x => (
                               <div key={x.l} style={{ textAlign: "center" as const }}>
-                                <div style={{ color: "#a07848", fontSize: "0.6rem", textTransform: "uppercase" as const }}>{x.l}</div>
+                                <div style={{ color: "#8a6238", fontSize: "0.6rem", textTransform: "uppercase" as const }}>{x.l}</div>
                                 <div style={{ color: "#3d1a0a", fontSize: "1.05rem", fontWeight: 800 }}>{x.v}</div>
-                                <div style={{ color: "#c8a878", fontSize: "0.6rem" }}>{x.s}</div>
+                                <div style={{ color: "#94703f", fontSize: "0.6rem" }}>{x.s}</div>
                               </div>
                             ))}
                           </div>
                         );
                       })()}
-                      <div style={{ color: "#c8a878", fontSize: "0.62rem", marginTop: "0.5rem" }}>
+                      <div style={{ color: "#94703f", fontSize: "0.62rem", marginTop: "0.5rem" }}>
                         Commandes et ticket aux bornes seules · le CA inclut caisse et Uber
                       </div>
                     </div>
@@ -8011,7 +8171,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ ...LBL, marginBottom: "0.6rem" }}>Les faits du mois</div>
                     {topJourMois && (
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
-                        <span style={{ color: "#a07848" }}>Meilleure journée</span>
+                        <span style={{ color: "#8a6238" }}>Meilleure journée</span>
                         <span style={{ color: "#1f6e42", fontWeight: 700, textTransform: "capitalize" as const }}>
                           {new Date(topJourMois.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })} · {fmt(topJourMois.ca + hbJour(topJourMois.d, moisVuNum))} €
                         </span>
@@ -8019,18 +8179,18 @@ A travaillé sans être au planning — qui a été remplacé ?
                     )}
                     {basJourMois && (
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
-                        <span style={{ color: "#a07848" }}>Journée la plus faible</span>
+                        <span style={{ color: "#8a6238" }}>Journée la plus faible</span>
                         <span style={{ color: "#e8213a", fontWeight: 700, textTransform: "capitalize" as const }}>
                           {new Date(basJourMois.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })} · {fmt(basJourMois.ca + hbJour(basJourMois.d, moisVuNum))} €
                         </span>
                       </div>
                     )}
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
-                      <span style={{ color: "#a07848" }}>À emporter</span>
+                      <span style={{ color: "#8a6238" }}>À emporter</span>
                       <span style={{ color: "#3d1a0a", fontWeight: 700 }}>{empoteMois} % · sur place {100 - empoteMois} %</span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
-                      <span style={{ color: "#a07848" }}>Effectif conseillé</span>
+                      <span style={{ color: "#8a6238" }}>Effectif conseillé</span>
                       <span style={{ color: "#3d1a0a", fontWeight: 700 }}>
                         {saisonnalite.find((x: any) => x.mois === mCourant.mois)?.effectif_semaine ?? "—"} en semaine ·{" "}
                         {saisonnalite.find((x: any) => x.mois === mCourant.mois)?.effectif_weekend ?? "—"} le samedi
@@ -8040,7 +8200,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ marginTop: "0.6rem", paddingTop: "0.55rem", borderTop: "1px dashed #f0e0cc" }}>
                         <div style={{ color: "#c98a17", fontSize: "0.68rem", fontWeight: 700, marginBottom: "0.3rem" }}>JOURNÉES PARTICULIÈRES</div>
                         {incidentsMois.map((x: any) => (
-                          <div key={x.id} style={{ fontSize: "0.74rem", color: "#a07848", padding: "0.12rem 0" }}>
+                          <div key={x.id} style={{ fontSize: "0.74rem", color: "#8a6238", padding: "0.12rem 0" }}>
                             <strong style={{ color: "#3d1a0a", textTransform: "capitalize" as const }}>
                               {new Date(String(x.date) + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric" })}
                             </strong> — {x.motif}
@@ -8059,7 +8219,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       return (
                         <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                           <div style={{ ...LBL, marginBottom: "0.3rem" }}>Ce qui s'est vendu</div>
-                          <div style={{ color: "#c8a878", fontSize: "0.74rem" }}>
+                          <div style={{ color: "#94703f", fontSize: "0.74rem" }}>
                             Pas de détail produits pour ce mois — il faut charger le « Rapport de vente » EasyOrder de la période.
                           </div>
                         </div>
@@ -8084,7 +8244,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     return (
                       <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                         <div style={{ ...LBL, marginBottom: "0.1rem" }}>Ce qui s'est vendu</div>
-                        <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
+                        <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
                           Pour 100 commandes · aux bornes{P ? ` · 2e colonne = écart avec ${MOIS_LONG[mPrecedent!.mois - 1].toLowerCase()}` : ""}
                         </div>
                         {familles.filter(f => f.v > 0).map(f => (
@@ -8099,16 +8259,16 @@ A travaillé sans être au planning — qui a été remplacé ?
                                 {f.av == null ? "—" : (par100(f.v) - f.av >= 0 ? "+" : "") + (par100(f.v) - f.av).toFixed(1)}
                               </span>
                             </div>
-                            {f.note && <div style={{ color: "#c8a878", fontSize: "0.62rem", marginLeft: "104px", paddingLeft: "0.5rem" }}>{f.note}</div>}
+                            {f.note && <div style={{ color: "#94703f", fontSize: "0.62rem", marginLeft: "104px", paddingLeft: "0.5rem" }}>{f.note}</div>}
                           </div>
                         ))}
                         <div style={{ marginTop: "0.8rem", paddingTop: "0.6rem", borderTop: "1px dashed #f0e0cc" }}>
-                          <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, marginBottom: "0.35rem" }}>LES PLUS VENDUS</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700, marginBottom: "0.35rem" }}>LES PLUS VENDUS</div>
                           {top.map((r: any) => (
                             <div key={r.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.74rem", padding: "0.12rem 0" }}>
                               <span style={{ color: "#5a4632" }}>{r.produit}</span>
                               <span style={{ color: "#3d1a0a", fontWeight: 700 }}>
-                                {Number(r.quantite)} <span style={{ color: "#c8a878", fontWeight: 400 }}>· {(Number(r.quantite) / mCourant.jours).toFixed(1)}/j</span>
+                                {Number(r.quantite)} <span style={{ color: "#94703f", fontWeight: 400 }}>· {(Number(r.quantite) / mCourant.jours).toFixed(1)}/j</span>
                               </span>
                             </div>
                           ))}
@@ -8125,14 +8285,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                               : "Pas de mouvement marqué entre les gammes ce mois-ci.";
                           return (
                             <div style={{ marginTop: "0.7rem", background: "#fdf6ec", borderRadius: "8px", padding: "0.5rem 0.6rem" }}>
-                              <div style={{ color: "#a07848", fontSize: "0.68rem", lineHeight: 1.45 }}>{txt}</div>
+                              <div style={{ color: "#8a6238", fontSize: "0.68rem", lineHeight: 1.45 }}>{txt}</div>
                               {dSig < -1 && (
                                 <div style={{ color: "#c98a17", fontSize: "0.66rem", marginTop: "0.35rem", fontWeight: 600 }}>
                                   ⚠ Les signatures reculent de {Math.abs(dSig).toFixed(1)} pour 100 commandes. Si ça dure, ces références perdent leur place en carte.
                                 </div>
                               )}
                               {dCorn < -3 && (
-                                <div style={{ color: "#c8a878", fontSize: "0.64rem", marginTop: "0.3rem" }}>
+                                <div style={{ color: "#94703f", fontSize: "0.64rem", marginTop: "0.3rem" }}>
                                   Les corndogs seuls perdent {Math.abs(dCorn).toFixed(1)} pour 100 commandes — c'est là que les menus se servent.
                                 </div>
                               )}
@@ -8147,7 +8307,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {decVu && (
                     <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                       <div style={{ ...LBL, marginBottom: "0.1rem" }}>De quoi le ticket est fait</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
                         Par commande{decPrec ? ` · écart avec ${MOIS_LONG[mPrecedent!.mois - 1].toLowerCase()}` : ""}
                       </div>
                       {[
@@ -8169,12 +8329,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                                 </span>
                               </span>
                             </div>
-                            {x.aide && <div style={{ color: "#c8a878", fontSize: "0.62rem", lineHeight: 1.4, marginTop: "0.1rem" }}>{x.aide}</div>}
+                            {x.aide && <div style={{ color: "#94703f", fontSize: "0.62rem", lineHeight: 1.4, marginTop: "0.1rem" }}>{x.aide}</div>}
                           </div>
                         );
                       })}
                       <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem" }}>
-                        <span style={{ color: "#a07848", fontSize: "0.76rem", fontWeight: 700 }}>Ticket total</span>
+                        <span style={{ color: "#8a6238", fontSize: "0.76rem", fontWeight: 700 }}>Ticket total</span>
                         <span style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: 800 }}>{mCourant.panier.toFixed(2)} €</span>
                       </div>
                       {decPrec && (() => {
@@ -8184,7 +8344,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         const cmdM = mCourant.cmdJour * mCourant.jours;
                         return (
                           <div style={{ marginTop: "0.6rem", background: "#fdf6ec", borderRadius: "8px", padding: "0.5rem 0.6rem" }}>
-                            <div style={{ color: "#a07848", fontSize: "0.68rem", lineHeight: 1.45 }}>
+                            <div style={{ color: "#8a6238", fontSize: "0.68rem", lineHeight: 1.45 }}>
                               {dMenu > 3 && dArt >= 0
                                 ? "Les menus montent ET les articles par commande aussi : c'est de la montée en gamme, pas de la substitution."
                                 : dMenu > 3 && dArt < 0
@@ -8206,15 +8366,15 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {tendanceMenu && (
                     <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                       <div style={{ ...LBL, marginBottom: "0.1rem" }}>Le taux de menu contre sa tendance</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
                         Tendance ajustée sur les {tendanceMenu.n} autres mois mesurés · {tendanceMenu.pente >= 0 ? "+" : ""}{tendanceMenu.pente.toFixed(2)} point par mois
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
-                        <span style={{ color: "#a07848" }}>Attendu sans rien changer</span>
+                        <span style={{ color: "#8a6238" }}>Attendu sans rien changer</span>
                         <span style={{ color: "#3d1a0a", fontWeight: 700 }}>{tendanceMenu.attendu.toFixed(1)} / 100 cmd</span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.2rem 0" }}>
-                        <span style={{ color: "#a07848" }}>Réel</span>
+                        <span style={{ color: "#8a6238" }}>Réel</span>
                         <span style={{ color: "#3d1a0a", fontWeight: 700 }}>{decVu!.menus100.toFixed(1)} / 100 cmd</span>
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.4rem", paddingTop: "0.45rem", borderTop: "1px solid #f0e0cc" }}>
@@ -8223,7 +8383,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                           {tendanceMenu.saut >= 0 ? "+" : ""}{tendanceMenu.saut.toFixed(1)}
                         </span>
                       </div>
-                      <div style={{ color: "#a07848", fontSize: "0.68rem", lineHeight: 1.45, marginTop: "0.5rem", background: "#fdf6ec", borderRadius: "8px", padding: "0.45rem 0.55rem" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.68rem", lineHeight: 1.45, marginTop: "0.5rem", background: "#fdf6ec", borderRadius: "8px", padding: "0.45rem 0.55rem" }}>
                         {tendanceMenu.saut > 4
                           ? `Rupture nette. Seul le saut compte pour chiffrer un gain : ${tendanceMenu.saut.toFixed(1)} points × ${fmt(mCourant.cmdJour * mCourant.jours / 100)} = ${fmt((tendanceMenu.saut / 100) * mCourant.cmdJour * mCourant.jours * 2.75)} € de marge sur le mois, à 2,75 € par menu gagné.`
                           : tendanceMenu.saut < -4
@@ -8237,17 +8397,17 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {heuresMois.length > 2 && (
                     <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                       <div style={{ ...LBL, marginBottom: "0.1rem" }}>Les heures du mois</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
                         CA moyen par heure, aux bornes · sur {joursDuMois.length} jours
                       </div>
                       {heuresMois.map(x => (
                         <div key={x.h} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.25rem" }}>
-                          <span style={{ width: "34px", color: "#a07848", fontSize: "0.7rem", flexShrink: 0 }}>{x.h}h</span>
+                          <span style={{ width: "34px", color: "#8a6238", fontSize: "0.7rem", flexShrink: 0 }}>{x.h}h</span>
                           <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px" }}>
                             <div style={{ width: `${(x.moy / maxHeureMois) * 100}%`, height: "9px", borderRadius: "20px", background: "#c98a17" }} />
                           </div>
                           <span style={{ width: "44px", textAlign: "right" as const, fontSize: "0.74rem", fontWeight: 700, color: "#3d1a0a" }}>{fmt(x.moy)} €</span>
-                          <span style={{ width: "42px", textAlign: "right" as const, fontSize: "0.65rem", color: "#a07848" }}>{x.cmd.toFixed(1)} cmd</span>
+                          <span style={{ width: "42px", textAlign: "right" as const, fontSize: "0.65rem", color: "#8a6238" }}>{x.cmd.toFixed(1)} cmd</span>
                         </div>
                       ))}
                     </div>
@@ -8267,7 +8427,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       return (<>
                         {lignes.map(x => (
                           <div key={x.l} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.18rem 0" }}>
-                            <span style={{ color: "#a07848" }}>{x.l}</span>
+                            <span style={{ color: "#8a6238" }}>{x.l}</span>
                             <span style={{ color: "#3d1a0a", fontWeight: 700 }}>{x.v}</span>
                           </div>
                         ))}
@@ -8275,12 +8435,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <span style={{ color: "#3d1a0a", fontSize: "0.82rem", fontWeight: 700 }}>Reste</span>
                           <span style={{ color: res >= 0 ? "#1f6e42" : "#e8213a", fontSize: "1.05rem", fontWeight: 800 }}>{res >= 0 ? "+" : ""}{fmt(res)} €</span>
                         </div>
-                        <div style={{ color: "#c8a878", fontSize: "0.62rem", marginTop: "0.25rem" }}>
+                        <div style={{ color: "#94703f", fontSize: "0.62rem", marginTop: "0.25rem" }}>
                           Charges au niveau d'aujourd'hui, pas celui du mois affiché · avant impôt
                         </div>
                         {heuresTravMois > 5 && (
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.76rem", marginTop: "0.6rem", paddingTop: "0.5rem", borderTop: "1px dashed #f0e0cc" }}>
-                            <span style={{ color: "#a07848" }}>Heures déclarées · CA par heure</span>
+                            <span style={{ color: "#8a6238" }}>Heures déclarées · CA par heure</span>
                             <span style={{ color: "#3d1a0a", fontWeight: 700 }}>
                               {fmt(heuresTravMois)} h · {fmt(mCourant.caTot / heuresTravMois)} €/h
                             </span>
@@ -8311,7 +8471,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("ca") && moisAvecTemoin.length > 0 && (
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>Sur un an, mois contre mois</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
                     Le même mois de l'année précédente — la seule comparaison qui vaut.
                     {moisStats.length > moisAvecTemoin.length && <> {moisStats.length - moisAvecTemoin.length} mois n'ont pas de témoin et n'apparaissent pas ici.</>}
                     {" "}Le hors-bornes appliqué est le même des deux côtés (il n'a été mesuré qu'en 2026) :
@@ -8324,8 +8484,8 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div key={m.k} style={{ marginBottom: "0.5rem" }}>
                         <div style={{ display: "flex", alignItems: "baseline", gap: "0.4rem" }}>
                           <span style={{ width: "54px", color: "#3d1a0a", fontSize: "0.74rem", fontWeight: 700, flexShrink: 0 }}>{libMois(m.k)}</span>
-                          <span style={{ color: "#a07848", fontSize: "0.7rem" }}>{fmt(a.ref.caJour)} €</span>
-                          <span style={{ color: "#c8a878", fontSize: "0.7rem" }}>→</span>
+                          <span style={{ color: "#8a6238", fontSize: "0.7rem" }}>{fmt(a.ref.caJour)} €</span>
+                          <span style={{ color: "#94703f", fontSize: "0.7rem" }}>→</span>
                           <span style={{ color: "#3d1a0a", fontSize: "0.78rem", fontWeight: 800 }}>{fmt(m.caJour)} €</span>
                           <span style={{ marginLeft: "auto", fontSize: "0.78rem", fontWeight: 800, color: d != null && d >= 0 ? "#1f6e42" : "#e8213a" }}>{pctAn(d)}</span>
                         </div>
@@ -8363,13 +8523,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                         ].map(x => (
                           <div key={x.l} style={{ display: "flex", alignItems: "baseline", gap: "0.4rem", marginBottom: "0.2rem" }}>
                             <span style={{ color: "#3d1a0a", fontSize: "0.72rem", fontWeight: 600, width: "98px", flexShrink: 0 }}>{x.l}</span>
-                            <span style={{ color: "#a07848", fontSize: "0.64rem" }}>{x.d}</span>
+                            <span style={{ color: "#8a6238", fontSize: "0.64rem" }}>{x.d}</span>
                             <span style={{ marginLeft: "auto", fontSize: "0.78rem", fontWeight: 800, color: x.v >= 0 ? "#1f6e42" : "#e8213a" }}>
                               {x.v >= 0 ? "+" : "−"}{fmt(Math.abs(x.v))} €
                             </span>
                           </div>
                         ))}
-                        <div style={{ color: "#a07848", fontSize: "0.66rem", marginTop: "0.35rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.66rem", marginTop: "0.35rem" }}>
                           Aux bornes seules. {Math.abs(eFreq) > Math.abs(eTicket) * 2
                             ? "Le gain vient de la fréquentation, pas du panier — un changement de carte n'y est pour rien."
                             : Math.abs(eTicket) > Math.abs(eFreq) * 2
@@ -8385,14 +8545,14 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("ca") && moisStats.length > 1 && (
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>CA réel mois par mois · €/jour</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
-                    Caisse et Uber inclus · trait = seuil {fmt(objJour)} € · dernière colonne = <strong style={{ color: "#a07848" }}>écart sur un an</strong>, « — » quand le mois n'a pas de témoin
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>
+                    Caisse et Uber inclus · trait = seuil {fmt(objJour)} € · dernière colonne = <strong style={{ color: "#8a6238" }}>écart sur un an</strong>, « — » quand le mois n'a pas de témoin
                   </div>
                   {moisStats.map(m => {
                     const sous = m.caJour < objJour;
                     return (
                       <div key={m.k} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.3rem" }}>
-                        <span style={{ width: "54px", color: "#a07848", fontSize: "0.7rem", flexShrink: 0 }}>{libMois(m.k)}</span>
+                        <span style={{ width: "54px", color: "#8a6238", fontSize: "0.7rem", flexShrink: 0 }}>{libMois(m.k)}</span>
                         <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px", position: "relative" as const }}>
                           <div style={{ width: `${(m.caJour / maxMois) * 100}%`, height: "9px", borderRadius: "20px", background: sous ? "#e8213a" : "#1f6e42" }} />
                           <div style={{ position: "absolute" as const, left: `${Math.min(100, (objJour / maxMois) * 100)}%`, top: "-3px", width: "2px", height: "15px", background: "#3d1a0a" }} />
@@ -8408,9 +8568,9 @@ A travaillé sans être au planning — qui a été remplacé ?
                       const pire = [...moisStats].sort((a, b) => a.caJour - b.caJour)[0];
                       const sous = moisStats.filter(m => m.caJour < objJour);
                       return (<>
-                        <div><div style={{ color: "#a07848", fontSize: "0.62rem" }}>Meilleur mois</div><div style={{ color: "#1f6e42", fontSize: "0.9rem", fontWeight: 800 }}>{libMois(best.k)} · {fmt(best.caJour)} €</div></div>
-                        <div><div style={{ color: "#a07848", fontSize: "0.62rem" }}>Plus faible</div><div style={{ color: "#e8213a", fontSize: "0.9rem", fontWeight: 800 }}>{libMois(pire.k)} · {fmt(pire.caJour)} €</div></div>
-                        <div><div style={{ color: "#a07848", fontSize: "0.62rem" }}>Mois sous le seuil</div><div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: 800 }}>{sous.length} / {moisStats.length}</div></div>
+                        <div><div style={{ color: "#8a6238", fontSize: "0.62rem" }}>Meilleur mois</div><div style={{ color: "#1f6e42", fontSize: "0.9rem", fontWeight: 800 }}>{libMois(best.k)} · {fmt(best.caJour)} €</div></div>
+                        <div><div style={{ color: "#8a6238", fontSize: "0.62rem" }}>Plus faible</div><div style={{ color: "#e8213a", fontSize: "0.9rem", fontWeight: 800 }}>{libMois(pire.k)} · {fmt(pire.caJour)} €</div></div>
+                        <div><div style={{ color: "#8a6238", fontSize: "0.62rem" }}>Mois sous le seuil</div><div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: 800 }}>{sous.length} / {moisStats.length}</div></div>
                       </>);
                     })()}
                   </div>
@@ -8420,18 +8580,18 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("ca") && heureStats.length > 2 && (
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>CA moyen par heure d'ouverture</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Aux bornes · 12h-20h, sur les 375 jours d'ouverture</div>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Aux bornes · 12h-20h, sur les 375 jours d'ouverture</div>
                   {heureStats.map(x => (
                     <div key={x.h} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.25rem" }}>
-                      <span style={{ width: "38px", color: "#a07848", fontSize: "0.7rem", flexShrink: 0 }}>{x.h}h</span>
+                      <span style={{ width: "38px", color: "#8a6238", fontSize: "0.7rem", flexShrink: 0 }}>{x.h}h</span>
                       <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px" }}>
                         <div style={{ width: `${(x.moy / maxHeure) * 100}%`, height: "9px", borderRadius: "20px", background: x.moy >= maxHeure * 0.75 ? "#e8213a" : "#c9a227" }} />
                       </div>
                       <span style={{ width: "46px", textAlign: "right" as const, fontSize: "0.74rem", fontWeight: 700, color: "#3d1a0a" }}>{fmt(x.moy)} €</span>
-                      <span style={{ width: "52px", textAlign: "right" as const, fontSize: "0.68rem", color: "#a07848" }}>{x.cmd.toFixed(1)} cmd</span>
+                      <span style={{ width: "52px", textAlign: "right" as const, fontSize: "0.68rem", color: "#8a6238" }}>{x.cmd.toFixed(1)} cmd</span>
                     </div>
                   ))}
-                  <div style={{ marginTop: "0.7rem", paddingTop: "0.6rem", borderTop: "1px dashed #f0e0cc", color: "#a07848", fontSize: "0.7rem" }}>
+                  <div style={{ marginTop: "0.7rem", paddingTop: "0.6rem", borderTop: "1px dashed #f0e0cc", color: "#8a6238", fontSize: "0.7rem" }}>
                     Moyenne <strong style={{ color: "#3d1a0a" }}>{cmdParHeure.toFixed(1)} commandes/heure</strong>
                     {heurePleine && <> · pointe à <strong style={{ color: "#e8213a" }}>{heurePleine.h}h avec {heurePleine.cmd.toFixed(1)}</strong></>}
                   </div>
@@ -8442,27 +8602,27 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("panier") && vNb > 0 && (
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>Rythme de commandes</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.8rem" }}>
                     Aux bornes uniquement · la caisse et Uber ne passent pas par là
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem" }}>
                     <div style={{ textAlign: "center" as const }}>
-                      <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Par jour</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Par jour</div>
                       <div style={{ color: "#3d1a0a", fontSize: "1.35rem", fontWeight: 800, lineHeight: 1.2 }}>{cmdJour.toFixed(0)}</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>sur {nbJours} jours</div>
+                      <div style={{ color: "#94703f", fontSize: "0.58rem" }}>sur {nbJours} jours</div>
                     </div>
                     <div style={{ textAlign: "center" as const, borderLeft: "1px solid #f0e0cc", borderRight: "1px solid #f0e0cc" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Par heure</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Par heure</div>
                       <div style={{ color: "#3d1a0a", fontSize: "1.35rem", fontWeight: 800, lineHeight: 1.2 }}>{cmdParHeure.toFixed(1)}</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>sur {heureStats.length} h (12h-20h)</div>
+                      <div style={{ color: "#94703f", fontSize: "0.58rem" }}>sur {heureStats.length} h (12h-20h)</div>
                     </div>
                     <div style={{ textAlign: "center" as const }}>
-                      <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Heure de pointe</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Heure de pointe</div>
                       <div style={{ color: "#e8213a", fontSize: "1.35rem", fontWeight: 800, lineHeight: 1.2 }}>{heurePleine ? heurePleine.h + "h" : "—"}</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>{heurePleine ? heurePleine.cmd.toFixed(1) + " cmd/h" : ""}</div>
+                      <div style={{ color: "#94703f", fontSize: "0.58rem" }}>{heurePleine ? heurePleine.cmd.toFixed(1) + " cmd/h" : ""}</div>
                     </div>
                   </div>
-                  <div style={{ marginTop: "0.75rem", paddingTop: "0.6rem", borderTop: "1px dashed #f0e0cc", color: "#a07848", fontSize: "0.7rem" }}>
+                  <div style={{ marginTop: "0.75rem", paddingTop: "0.6rem", borderTop: "1px dashed #f0e0cc", color: "#8a6238", fontSize: "0.7rem" }}>
                     Soit une commande toutes les <strong style={{ color: "#3d1a0a" }}>{cmdParHeure > 0 ? Math.round(60 / cmdParHeure) : "—"} minutes</strong> en moyenne,
                     et une toutes les <strong style={{ color: "#e8213a" }}>{heurePleine && heurePleine.cmd > 0 ? Math.round(60 / heurePleine.cmd) : "—"} minutes</strong> au pic.
                   </div>
@@ -8472,10 +8632,10 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("panier") && moisStats.length > 1 && (<>
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>Panier moyen mois par mois</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Aux bornes · ce que dépense un client par commande · dernière colonne = écart sur un an</div>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Aux bornes · ce que dépense un client par commande · dernière colonne = écart sur un an</div>
                   {moisStats.map(m => (
                     <div key={m.k} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.3rem" }}>
-                      <span style={{ width: "54px", color: "#a07848", fontSize: "0.7rem", flexShrink: 0 }}>{libMois(m.k)}</span>
+                      <span style={{ width: "54px", color: "#8a6238", fontSize: "0.7rem", flexShrink: 0 }}>{libMois(m.k)}</span>
                       <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px" }}>
                         <div style={{ width: `${(m.panier / maxPanier) * 100}%`, height: "9px", borderRadius: "20px", background: "#7a4bd6" }} />
                       </div>
@@ -8495,10 +8655,10 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>Commandes par jour</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Aux bornes · dernière colonne = écart sur un an</div>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Aux bornes · dernière colonne = écart sur un an</div>
                   {moisStats.map(m => (
                     <div key={m.k} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.3rem" }}>
-                      <span style={{ width: "54px", color: "#a07848", fontSize: "0.7rem", flexShrink: 0 }}>{libMois(m.k)}</span>
+                      <span style={{ width: "54px", color: "#8a6238", fontSize: "0.7rem", flexShrink: 0 }}>{libMois(m.k)}</span>
                       <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px" }}>
                         <div style={{ width: `${(m.cmdJour / Math.max(...moisStats.map(x => x.cmdJour))) * 100}%`, height: "9px", borderRadius: "20px", background: "#1f6e42" }} />
                       </div>
@@ -8513,13 +8673,13 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("finance") && dettesTriees.length > 0 && (
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>Ordre de sortie des dettes</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Au rythme des mensualités actuelles</div>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Au rythme des mensualités actuelles</div>
                   {dettesTriees.map((d, i) => (
                     <div key={d.nom} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.45rem 0", borderBottom: i < dettesTriees.length - 1 ? "1px solid #f6ece0" : "none" }}>
-                      <span style={{ width: "20px", color: "#c8a878", fontSize: "0.8rem", fontWeight: 800 }}>{i + 1}</span>
+                      <span style={{ width: "20px", color: "#94703f", fontSize: "0.8rem", fontWeight: 800 }}>{i + 1}</span>
                       <div style={{ flex: 1 }}>
                         <div style={{ color: "#3d1a0a", fontSize: "0.82rem", fontWeight: 700 }}>{d.nom}</div>
-                        <div style={{ color: "#a07848", fontSize: "0.68rem" }}>{fmt(d.restant)} € restants · {fmt(d.mensualite)} €/mois</div>
+                        <div style={{ color: "#8a6238", fontSize: "0.68rem" }}>{fmt(d.restant)} € restants · {fmt(d.mensualite)} €/mois</div>
                       </div>
                       <span style={{ color: d.mois && d.mois <= 6 ? "#1f6e42" : "#c98a17", fontSize: "0.8rem", fontWeight: 800, whiteSpace: "nowrap" as const }}>
                         {d.mois ? `${d.mois} mois` : "—"}
@@ -8530,7 +8690,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ marginTop: "0.8rem", background: "#3d1a0a", borderRadius: "10px", padding: "0.7rem 0.8rem" }}>
                       <div style={{ color: "#f0d8b8", fontSize: "0.64rem", fontWeight: 700, letterSpacing: "0.06em" }}>LIBRE DE DETTES EN</div>
                       <div style={{ color: "#fff", fontSize: "1.15rem", fontWeight: 800 }}>{dateFinDettes}</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>soit {finDettes} mois · {fmt(totalMensualites)} €/mois récupérés ensuite</div>
+                      <div style={{ color: "#e3c9a4", fontSize: "0.66rem" }}>soit {finDettes} mois · {fmt(totalMensualites)} €/mois récupérés ensuite</div>
                     </div>
                   )}
                 </div>
@@ -8539,17 +8699,17 @@ A travaillé sans être au planning — qui a été remplacé ?
               {theme("finance") && charges.length > 0 && (
                 <div style={{ ...CARD, padding: "0.9rem 1rem" }}>
                   <div style={{ ...LBL, marginBottom: "0.1rem" }}>Où part l'argent · {fmt(totalChargesFixes)} €/mois</div>
-                  <div style={{ color: "#c8a878", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Part de chaque poste dans ton CA de {fmt(ca)} €</div>
+                  <div style={{ color: "#94703f", fontSize: "0.66rem", marginBottom: "0.7rem" }}>Part de chaque poste dans ton CA de {fmt(ca)} €</div>
                   {[...charges].sort((a: any, b: any) => (parseFloat(b.montant) || 0) - (parseFloat(a.montant) || 0)).map((c: any) => {
                     const m = parseFloat(c.montant) || 0;
                     return (
                       <div key={c.id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.3rem" }}>
-                        <span style={{ width: "92px", color: "#a07848", fontSize: "0.68rem", flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{c.nom}</span>
+                        <span style={{ width: "92px", color: "#8a6238", fontSize: "0.68rem", flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{c.nom}</span>
                         <div style={{ flex: 1, background: "#f4e8d6", borderRadius: "20px", height: "9px" }}>
-                          <div style={{ width: `${(m / maxCharge) * 100}%`, height: "9px", borderRadius: "20px", background: "#a07848" }} />
+                          <div style={{ width: `${(m / maxCharge) * 100}%`, height: "9px", borderRadius: "20px", background: "#8a6238" }} />
                         </div>
                         <span style={{ width: "44px", textAlign: "right" as const, fontSize: "0.72rem", fontWeight: 700, color: "#3d1a0a" }}>{fmt(m)} €</span>
-                        <span style={{ width: "34px", textAlign: "right" as const, fontSize: "0.66rem", color: "#c8a878" }}>{ca > 0 ? ((m / ca) * 100).toFixed(1) : "—"} %</span>
+                        <span style={{ width: "34px", textAlign: "right" as const, fontSize: "0.66rem", color: "#94703f" }}>{ca > 0 ? ((m / ca) * 100).toFixed(1) : "—"} %</span>
                       </div>
                     );
                   })}
@@ -8563,31 +8723,31 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <div style={{ ...LBL, marginBottom: "0.6rem", display: "flex", alignItems: "center", gap: "5px" }}><Target size={13} /> L'essentiel en un coup d'œil</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.5rem" }}>
                     <div style={{ textAlign: "center" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Objectif/jour</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Objectif/jour</div>
                       <div style={{ color: "#3d1a0a", fontSize: "1.25rem", fontWeight: 800, lineHeight: 1.2 }}>{fmt(objJour)} €</div>
                     </div>
                     <div style={{ textAlign: "center", borderLeft: "1px solid #f0e0cc", borderRight: "1px solid #f0e0cc" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Marge nette</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Marge nette</div>
                       <div style={{ color: pctMarge >= 15 ? "#1f6e42" : pctMarge >= 10 ? "#c98a17" : "#e8213a", fontSize: "1.25rem", fontWeight: 800, lineHeight: 1.2 }}>{pctMarge.toFixed(0)} %</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>{fmt(reste)} €/mois</div>
+                      <div style={{ color: "#94703f", fontSize: "0.58rem" }}>{fmt(reste)} €/mois</div>
                     </div>
                     <div style={{ textAlign: "center" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Personnel</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>Personnel</div>
                       <div style={{ color: masseColor, fontSize: "1.25rem", fontWeight: 800, lineHeight: 1.2 }}>{pctMasse.toFixed(0)} %</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>{masseLabel}</div>
+                      <div style={{ color: "#94703f", fontSize: "0.58rem" }}>{masseLabel}</div>
                     </div>
                   </div>
                   {corndogsJour > 0 && (
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginTop: "0.6rem", paddingTop: "0.6rem", borderTop: "1px dashed #f0e0cc" }}>
                       <div style={{ textAlign: "center" }}>
-                        <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>🌭 Corndogs / jour</div>
+                        <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>🌭 Corndogs / jour</div>
                         <div style={{ color: "#3d1a0a", fontSize: "1.25rem", fontWeight: 800, lineHeight: 1.2 }}>≈ {Math.round(corndogsJour)}</div>
-                        <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>menus + caisse/Uber inclus</div>
+                        <div style={{ color: "#94703f", fontSize: "0.58rem" }}>menus + caisse/Uber inclus</div>
                       </div>
                       <div style={{ textAlign: "center", borderLeft: "1px solid #f0e0cc" }}>
-                        <div style={{ color: "#a07848", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>🍔 Menus / jour</div>
+                        <div style={{ color: "#8a6238", fontSize: "0.6rem", fontWeight: 600, textTransform: "uppercase" as const }}>🍔 Menus / jour</div>
                         <div style={{ color: "#3d1a0a", fontSize: "1.25rem", fontWeight: 800, lineHeight: 1.2 }}>≈ {Math.round(menusJour)}</div>
-                        <div style={{ color: "#c8a878", fontSize: "0.58rem" }}>caisse & Uber inclus</div>
+                        <div style={{ color: "#94703f", fontSize: "0.58rem" }}>caisse & Uber inclus</div>
                       </div>
                     </div>
                   )}
@@ -8612,7 +8772,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               {/* ── Explication : d'où vient le CA/jour ── */}
               {ca > 0 && caJourBornes > 0 && (
                 <details style={{ ...CARD, padding: "0.9rem 1rem" }}>
-                  <summary style={{ cursor: "pointer", color: "#a07848", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" as const, letterSpacing: "0.3px", listStyle: "none", display: "flex", alignItems: "center", gap: "6px" }}>
+                  <summary style={{ cursor: "pointer", color: "#8a6238", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" as const, letterSpacing: "0.3px", listStyle: "none", display: "flex", alignItems: "center", gap: "6px" }}>
                     <Lightbulb size={14} color="#e8213a" /> D'où viennent les {fmt(caJourReel)} €/jour ?
                   </summary>
                   <div style={{ marginTop: "0.8rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
@@ -8630,7 +8790,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         { label: "🥤 Boissons, sauces, extras", val: caAutresJour },
                       ].map(l => (
                         <div key={l.label} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.7rem", color: "#7a5a3a", padding: "0.12rem 0" }}>
-                          <span>{l.label}</span><span>≈ {fmt(l.val)} € <span style={{ color: "#c8a878" }}>({Math.round((l.val / caJourBornes) * 100)} %)</span></span>
+                          <span>{l.label}</span><span>≈ {fmt(l.val)} € <span style={{ color: "#94703f" }}>({Math.round((l.val / caJourBornes) * 100)} %)</span></span>
                         </div>
                       ))}
                     </div>
@@ -8642,7 +8802,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", fontWeight: 800, color: "#e8213a", borderTop: "1px solid #efe0c9", paddingTop: "0.45rem", marginTop: "0.15rem", padding: "0.45rem 0.75rem 0" }}>
                       <span>= CA réel / jour</span><span>≈ {fmt(caJourReel)} €</span>
                     </div>
-                    <div style={{ color: "#a07848", fontSize: "0.64rem", lineHeight: 1.4, marginTop: "0.2rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.64rem", lineHeight: 1.4, marginTop: "0.2rem" }}>
                       ⚠️ Estimation : les bornes sont mesurées (tes commandes réelles), la part caisse + Uber est la valeur saisie plus haut. Les % sont calculés sur la répartition réelle des produits vendus.
                     </div>
                   </div>
@@ -8673,14 +8833,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <>
                   <div style={{ color: "#3d1a0a", fontSize: "0.92rem", fontWeight: 700, margin: "0.3rem 0 0", display: "flex", alignItems: "center", gap: "6px" }}>
                     <Receipt size={17} color="#e8213a" /> Ventes réelles
-                    <span style={{ color: "#c8a878", fontSize: "0.7rem", fontWeight: 400 }}>{vNb} commandes bornes · {nbJours} j</span>
+                    <span style={{ color: "#94703f", fontSize: "0.7rem", fontWeight: 400 }}>{vNb} commandes bornes · {nbJours} j</span>
                   </div>
 
                   {/* CA hors bornes (caisse + Uber) */}
                   <div style={{ ...CARD, padding: "0.85rem 1rem", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.6rem" }}>
                     <div>
                       <div style={LBL}>+ Caisse & Uber / jour</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.68rem", marginTop: "0.15rem" }}>ce qui ne passe pas par les bornes</div>
+                      <div style={{ color: "#94703f", fontSize: "0.68rem", marginTop: "0.15rem" }}>ce qui ne passe pas par les bornes</div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", background: "#faf3e8", border: "1.5px solid #efe0c9", borderRadius: "10px", padding: "0 0.7rem" }}>
                       <input value={caHorsBornes}
@@ -8703,9 +8863,9 @@ A travaillé sans être au planning — qui a été remplacé ?
                       </div>
                       <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem" }}>
                         <span style={{ color: "#3d1a0a", fontSize: "1.5rem", fontWeight: 800 }}>{fmt(ca7)} €</span>
-                        <span style={{ color: "#a07848", fontSize: "0.78rem" }}>/jour · avant {fmt(ca7p)} €</span>
+                        <span style={{ color: "#8a6238", fontSize: "0.78rem" }}>/jour · avant {fmt(ca7p)} €</span>
                       </div>
-                      <div style={{ color: "#a07848", fontSize: "0.73rem", marginTop: "0.3rem" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.73rem", marginTop: "0.3rem" }}>
                         {Math.round(cmd7)} commandes/jour {cmd7 < cmd7p ? `au lieu de ${Math.round(cmd7p)}` : `contre ${Math.round(cmd7p)}`}
                       </div>
                     </div>
@@ -8714,12 +8874,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {/* Panier moyen — mis en avant */}
                   <div style={{ ...CARD, padding: "1.1rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <div>
-                      <div style={LBL}>Panier moyen <span style={{ textTransform: "none" as const, color: "#c8a878", fontWeight: 400 }}>(bornes)</span></div>
+                      <div style={LBL}>Panier moyen <span style={{ textTransform: "none" as const, color: "#94703f", fontWeight: 400 }}>(bornes)</span></div>
                       <div style={{ color: "#e8213a", fontSize: "2.1rem", fontWeight: 800, lineHeight: 1.1 }}>{panierMoyen.toFixed(2)} €</div>
                     </div>
                     <div style={{ textAlign: "right" as const }}>
-                      <div style={{ color: "#a07848", fontSize: "0.75rem" }}>Sur place <strong style={{ color: "#3d1a0a" }}>{panierTable.toFixed(2)} €</strong></div>
-                      <div style={{ color: "#a07848", fontSize: "0.75rem" }}>À emporter <strong style={{ color: "#3d1a0a" }}>{panierEmporter.toFixed(2)} €</strong></div>
+                      <div style={{ color: "#8a6238", fontSize: "0.75rem" }}>Sur place <strong style={{ color: "#3d1a0a" }}>{panierTable.toFixed(2)} €</strong></div>
+                      <div style={{ color: "#8a6238", fontSize: "0.75rem" }}>À emporter <strong style={{ color: "#3d1a0a" }}>{panierEmporter.toFixed(2)} €</strong></div>
                     </div>
                   </div>
 
@@ -8738,17 +8898,17 @@ A travaillé sans être au planning — qui a été remplacé ?
                       </div>
                       <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", marginBottom: "0.6rem" }}>
                         <span style={{ color: "#e8213a", fontSize: "1.5rem", fontWeight: 800 }}>−{fmt(perteSpeciaux)} €</span>
-                        <span style={{ color: "#a07848", fontSize: "0.78rem" }}>de CA perdu sur {joursSpxAvecCA.length} jours</span>
+                        <span style={{ color: "#8a6238", fontSize: "0.78rem" }}>de CA perdu sur {joursSpxAvecCA.length} jours</span>
                       </div>
-                      <div style={{ color: "#a07848", fontSize: "0.73rem", marginBottom: "0.5rem" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.73rem", marginBottom: "0.5rem" }}>
                         Ta moyenne hors perturbations : <strong style={{ color: "#3d1a0a" }}>{fmt(moyNormale + hb)} €/jour</strong>
                       </div>
                       {joursSpeciaux.slice(0, 10).map((j: any) => (
                         <div key={j.id} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "0.3rem 0", borderTop: "1px solid #f4e8d6", fontSize: "0.78rem" }}>
                           <span style={{ color: "#3d1a0a" }}>{new Date(j.date + "T12:00:00").toLocaleDateString("fr-BE", { day: "2-digit", month: "short" })}</span>
-                          <span style={{ color: "#a07848", flex: 1 }}>{j.motif}</span>
+                          <span style={{ color: "#8a6238", flex: 1 }}>{j.motif}</span>
                           {caParJour[j.date] != null && <span style={{ color: "#e8213a", fontWeight: 600 }}>{fmt(caParJour[j.date])} €</span>}
-                          <button onClick={() => handleDeleteJourSpecial(j.id)} style={{ background: "none", border: "none", color: "#c8a878", cursor: "pointer", padding: 0 }}><Trash2 size={12} /></button>
+                          <button onClick={() => handleDeleteJourSpecial(j.id)} style={{ background: "none", border: "none", color: "#94703f", cursor: "pointer", padding: 0 }}><Trash2 size={12} /></button>
                         </div>
                       ))}
                     </div>
@@ -8758,7 +8918,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   {aExpliquer.length > 0 && (
                     <div style={{ ...CARD, padding: "1rem", borderColor: "#f5e0b8" }}>
                       <div style={{ ...LBL, marginBottom: "0.3rem" }}>Journées anormalement basses</div>
-                      <div style={{ color: "#a07848", fontSize: "0.73rem", marginBottom: "0.6rem" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.73rem", marginBottom: "0.6rem" }}>
                         Que s'est-il passé ? Marque-les pour qu'elles ne faussent plus tes moyennes.
                       </div>
                       {aExpliquer.map(([k, c]) => (
@@ -8768,7 +8928,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <div style={{ color: "#e8213a", fontSize: "0.72rem" }}>{fmt(c)} € au lieu de {fmt(moyNormale)} €</div>
                           </div>
                           <select value="" onChange={e => { if (e.target.value) handleMarquerJour(k, e.target.value); }}
-                            style={{ background: "#faebd7", border: "1px solid #efe0c9", color: "#a07848", borderRadius: "8px", padding: "0.35rem 0.5rem", fontSize: "0.72rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer" }}>
+                            style={{ background: "#faebd7", border: "1px solid #efe0c9", color: "#8a6238", borderRadius: "8px", padding: "0.35rem 0.5rem", fontSize: "0.72rem", fontFamily: "'Poppins', sans-serif", cursor: "pointer" }}>
                             <option value="">Marquer…</option>
                             <option value="greve">Grève / manif</option>
                             <option value="meteo">Météo</option>
@@ -8788,7 +8948,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.7rem" }}>
                         <div style={LBL}>CA par période</div>
                         <button onClick={() => { setNewPeriodeNom(""); setNewPeriodeDebut(""); setNewPeriodeFin(""); setShowAddPeriode(true); }}
-                          style={{ background: "#faebd7", color: "#a07848", border: "1px solid #efe0c9", borderRadius: "20px", padding: "0.25rem 0.6rem", fontSize: "0.7rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif", display: "flex", alignItems: "center", gap: "3px" }}>
+                          style={{ background: "#faebd7", color: "#8a6238", border: "1px solid #efe0c9", borderRadius: "20px", padding: "0.25rem 0.6rem", fontSize: "0.7rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif", display: "flex", alignItems: "center", gap: "3px" }}>
                           <Plus size={11} /> Période
                         </button>
                       </div>
@@ -8797,13 +8957,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: typeCouleur(p.type), flexShrink: 0 }} />
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ color: "#3d1a0a", fontSize: "0.83rem", fontWeight: 600 }}>{p.nom}</div>
-                            <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{p.jrs} j · {Math.round(p.cmdJour)} cmd/j · panier {p.panier.toFixed(2)} €</div>
+                            <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>{p.jrs} j · {Math.round(p.cmdJour)} cmd/j · panier {p.panier.toFixed(2)} €</div>
                           </div>
                           <div style={{ color: p.caJour >= objJour ? "#1f6e42" : "#e8213a", fontSize: "0.95rem", fontWeight: 800, whiteSpace: "nowrap" as const }}>{fmt(p.caJour)} €/j</div>
-                          {p.id && <button onClick={() => handleDeletePeriode(p.id)} style={{ background: "none", border: "none", color: "#c8a878", cursor: "pointer", padding: 0 }}><Trash2 size={13} /></button>}
+                          {p.id && <button onClick={() => handleDeletePeriode(p.id)} style={{ background: "none", border: "none", color: "#94703f", cursor: "pointer", padding: 0 }}><Trash2 size={13} /></button>}
                         </div>
                       ))}
-                      <div style={{ color: "#c8a878", fontSize: "0.68rem", marginTop: "0.5rem" }}>
+                      <div style={{ color: "#94703f", fontSize: "0.68rem", marginTop: "0.5rem" }}>
                         Ajoute tes périodes (vacances scolaires, soldes, events) pour comparer ce qui est comparable.
                       </div>
                     </div>
@@ -8843,11 +9003,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ position: "absolute" as const, left: `${Math.min(100, (objJour / maxDow) * 100)}%`, top: "-3px", width: "2px", height: "16px", background: "#3d1a0a" }} />
                     </div>
                     <span style={{ width: "56px", textAlign: "right" as const, fontSize: "0.78rem", fontWeight: 700, color: d.moy >= objJour ? "#1f6e42" : "#e8213a" }}>{fmt(d.moy)} €</span>
-                    <span style={{ width: "44px", textAlign: "right" as const, fontSize: "0.7rem", color: "#a07848" }}>{d.cmd.toFixed(0)} cmd</span>
-                    <span style={{ width: "48px", textAlign: "right" as const, fontSize: "0.68rem", color: "#c8a878" }}>{d.ticket.toFixed(2)} €</span>
+                    <span style={{ width: "44px", textAlign: "right" as const, fontSize: "0.7rem", color: "#8a6238" }}>{d.cmd.toFixed(0)} cmd</span>
+                    <span style={{ width: "48px", textAlign: "right" as const, fontSize: "0.68rem", color: "#94703f" }}>{d.ticket.toFixed(2)} €</span>
                   </div>
                 ))}
-                <div style={{ color: "#c8a878", fontSize: "0.66rem", marginTop: "0.5rem" }}>
+                <div style={{ color: "#94703f", fontSize: "0.66rem", marginTop: "0.5rem" }}>
                   Trait = ton seuil de {fmt(objJour)} €/jour · caisse et Uber inclus ·
                   les commandes et le ticket sont aux bornes seules
                 </div>
@@ -8864,9 +9024,9 @@ A travaillé sans être au planning — qui a été remplacé ?
                         { l: JOURS_N[lo.j], v: lo.cmd.toFixed(0), s: "le plus calme" },
                       ].map(x => (
                         <div key={x.l} style={{ textAlign: "center" as const }}>
-                          <div style={{ color: "#a07848", fontSize: "0.6rem", textTransform: "uppercase" as const }}>{x.l}</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.6rem", textTransform: "uppercase" as const }}>{x.l}</div>
                           <div style={{ color: "#3d1a0a", fontSize: "1.05rem", fontWeight: 800 }}>{x.v}</div>
-                          <div style={{ color: "#c8a878", fontSize: "0.6rem" }}>{x.s}</div>
+                          <div style={{ color: "#94703f", fontSize: "0.6rem" }}>{x.s}</div>
                         </div>
                       ))}
                     </div>
@@ -8892,7 +9052,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <span style={{ color: "#e8213a", fontSize: "1.1rem", fontWeight: 800 }}>€</span>
                       </div>
                       {curSais?.ca_total_jour != null && (
-                        <div style={{ color: "#c8a878", fontSize: "0.7rem" }}>{fmt(Number(curSais.ca_total_jour))} €/jour × {JOURS_MOIS[new Date().getMonth()]} jours</div>
+                        <div style={{ color: "#94703f", fontSize: "0.7rem" }}>{fmt(Number(curSais.ca_total_jour))} €/jour × {JOURS_MOIS[new Date().getMonth()]} jours</div>
                       )}
                     </div>
 
@@ -8903,7 +9063,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <span style={{ color: "#3d1a0a", fontSize: "1rem", fontWeight: 800 }}>€ / mois</span>
                       </div>
                       {caAnnuelMoyen != null && (
-                        <div style={{ color: "#c8a878", fontSize: "0.7rem" }}>≈ {fmt(caAnnuelMoyen * 12)} € / an · sert de base à tous les ratios</div>
+                        <div style={{ color: "#94703f", fontSize: "0.7rem" }}>≈ {fmt(caAnnuelMoyen * 12)} € / an · sert de base à tous les ratios</div>
                       )}
                     </div>
 
@@ -8913,7 +9073,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       </div>
                     )}
 
-                    <div style={{ color: "#c8a878", fontSize: "0.66rem", marginTop: "0.7rem" }}>
+                    <div style={{ color: "#94703f", fontSize: "0.66rem", marginTop: "0.7rem" }}>
                       Calculé depuis tes ventes réelles, caisse et Uber inclus. Plus rien à saisir.
                     </div>
                   </div>
@@ -8961,15 +9121,15 @@ A travaillé sans être au planning — qui a été remplacé ?
                               <span style={{ width: "58px", textAlign: "right" as const, fontSize: "0.78rem", fontWeight: 700, color: t == null ? "#c8a878" : sous ? "#e8213a" : "#1f6e42" }}>
                                 {t == null ? "?" : fmt(t) + " €"}
                               </span>
-                              {m.effectif_semaine && <span style={{ width: "34px", textAlign: "right" as const, fontSize: "0.7rem", color: "#a07848" }}>{m.effectif_semaine}/{m.effectif_weekend}p</span>}
+                              {m.effectif_semaine && <span style={{ width: "34px", textAlign: "right" as const, fontSize: "0.7rem", color: "#8a6238" }}>{m.effectif_semaine}/{m.effectif_weekend}p</span>}
                             </div>
                             {(now || m.fiabilite === "inconnu") && m.note && (
-                              <div style={{ color: m.fiabilite === "inconnu" ? "#e8213a" : "#a07848", fontSize: "0.68rem", marginLeft: "69px", marginTop: "1px" }}>{m.note}</div>
+                              <div style={{ color: m.fiabilite === "inconnu" ? "#e8213a" : "#8a6238", fontSize: "0.68rem", marginLeft: "69px", marginTop: "1px" }}>{m.note}</div>
                             )}
                           </div>
                         );
                       })}
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", marginTop: "0.6rem", lineHeight: 1.5 }}>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", marginTop: "0.6rem", lineHeight: 1.5 }}>
                         Trait vertical = ton seuil de {fmt(objJour)} €/jour · <strong>Xp/Yp</strong> = effectif conseillé semaine/samedi · deux personnes tiennent jusqu'à 1 350 €/jour, au-delà il en faut trois
                       </div>
                     </div>
@@ -8990,23 +9150,23 @@ A travaillé sans être au planning — qui a été remplacé ?
                                   <span style={{ color: estAuj ? "#e8213a" : "#3d1a0a", fontSize: "0.8rem", fontWeight: estAuj ? 700 : 600, flex: 1 }}>
                                     {estAuj ? "AUJOURD&apos;HUI &middot; " : ""}{f.nom}
                                   </span>
-                                  <span style={{ color: "#a07848", fontSize: "0.7rem" }}>
+                                  <span style={{ color: "#8a6238", fontSize: "0.7rem" }}>
                                     {new Date(f.date + "T12:00:00").toLocaleDateString("fr-BE", { day: "2-digit", month: "short", year: "2-digit" })}
                                   </span>
                                   <span style={{ color: coul(f.ecart_pct), fontSize: "0.85rem", fontWeight: 800, width: "48px", textAlign: "right" }}>
                                     {Number(f.ecart_pct) > 0 ? "+" : ""}{Number(f.ecart_pct)} %
                                   </span>
                                 </div>
-                                <div style={{ color: "#a07848", fontSize: "0.68rem", marginTop: "0.1rem" }}>
+                                <div style={{ color: "#8a6238", fontSize: "0.68rem", marginTop: "0.1rem" }}>
                                   Commerces {f.commerces} &middot; <strong style={{ color: "#3d1a0a" }}>{f.effectif}</strong> &middot; {f.conseil}
-                                  {!f.mesure && <span style={{ color: "#c8a878" }}> (pr&eacute;vision)</span>}
+                                  {!f.mesure && <span style={{ color: "#94703f" }}> (pr&eacute;vision)</span>}
                                 </div>
                               </div>
                             );
                           })}
                           <div style={{ color: "#3d1a0a", fontSize: "0.75rem", marginTop: "0.7rem", paddingTop: "0.6rem", borderTop: "1px solid #f4e8d6", lineHeight: 1.5 }}>
                             <strong>La r&egrave;gle :</strong> ce n&apos;est pas le f&eacute;ri&eacute; qui compte, c&apos;est si les commerces de la Rue Neuve sont ouverts. Commerces ferm&eacute;s &rarr; &minus;30 &agrave; &minus;76 %. Commerces ouverts &rarr; jusqu&apos;&agrave; +14 %.
-                            <br/><span style={{ color: "#c8a878" }}>{passes.length} f&eacute;ri&eacute;s mesur&eacute;s sur tes donn&eacute;es r&eacute;elles.</span>
+                            <br/><span style={{ color: "#94703f" }}>{passes.length} f&eacute;ri&eacute;s mesur&eacute;s sur tes donn&eacute;es r&eacute;elles.</span>
                           </div>
                         </div>
                       );
@@ -9034,7 +9194,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               {/* ── TOP PRODUITS ── */}
               {topProduits.length > 0 && (() => {
                 const margeTot = topProduits.reduce((s, p) => s + Number(p.marge_jour || 0), 0);
-                const famCol: Record<string, string> = { Corndog: "#e8213a", Menu: "#1f6e42", Signature: "#7b4bc4", "Bubble tea": "#c98a17", Side: "#2b6cb0", Boisson: "#a07848" };
+                const famCol: Record<string, string> = { Corndog: "#e8213a", Menu: "#1f6e42", Signature: "#7b4bc4", "Bubble tea": "#c98a17", Side: "#2b6cb0", Boisson: "#8a6238" };
                 const parFam: Record<string, number> = {};
                 topProduits.forEach(p => { parFam[p.famille] = (parFam[p.famille] || 0) + Number(p.marge_jour || 0); });
                 const fams = Object.entries(parFam).sort((a, b) => b[1] - a[1]);
@@ -9054,7 +9214,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <div key={f} style={{ display: "flex", alignItems: "center", gap: "7px", padding: "0.22rem 0", fontSize: "0.79rem" }}>
                           <span style={{ width: "9px", height: "9px", borderRadius: "50%", background: famCol[f] || "#c8a878", flexShrink: 0 }} />
                           <span style={{ color: "#3d1a0a", flex: 1 }}>{f}</span>
-                          <span style={{ color: "#a07848" }}>{Math.round((v / margeTot) * 100)} %</span>
+                          <span style={{ color: "#8a6238" }}>{Math.round((v / margeTot) * 100)} %</span>
                           <span style={{ color: "#3d1a0a", fontWeight: 600, width: "62px", textAlign: "right" as const }}>{fmt(v)} €/j</span>
                         </div>
                       ))}
@@ -9068,15 +9228,15 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <span style={{ width: "20px", color: i < 3 ? "#e8213a" : "#c8a878", fontSize: "0.78rem", fontWeight: 700, flexShrink: 0 }}>{i + 1}</span>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ color: "#3d1a0a", fontSize: "0.8rem", fontWeight: 600, whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" }}>{p.produit}</div>
-                            <div style={{ color: "#a07848", fontSize: "0.68rem" }}>{Number(p.qte_jour).toFixed(1)}/j · {Number(p.marge_unitaire).toFixed(2)} € de marge</div>
+                            <div style={{ color: "#8a6238", fontSize: "0.68rem" }}>{Number(p.qte_jour).toFixed(1)}/j · {Number(p.marge_unitaire).toFixed(2)} € de marge</div>
                           </div>
                           <div style={{ textAlign: "right" as const, flexShrink: 0 }}>
                             <div style={{ color: "#1f6e42", fontSize: "0.85rem", fontWeight: 700 }}>{fmt(p.marge_jour)} €/j</div>
-                            <div style={{ color: "#c8a878", fontSize: "0.66rem" }}>{Number(p.part_marge).toFixed(1)} %</div>
+                            <div style={{ color: "#94703f", fontSize: "0.66rem" }}>{Number(p.part_marge).toFixed(1)} %</div>
                           </div>
                         </div>
                       ))}
-                      <div style={{ color: "#c8a878", fontSize: "0.66rem", marginTop: "0.5rem" }}>Moyenne sur {totalJoursVP} jours de ventes · hors suppléments chapelure</div>
+                      <div style={{ color: "#94703f", fontSize: "0.66rem", marginTop: "0.5rem" }}>Moyenne sur {totalJoursVP} jours de ventes · hors suppléments chapelure</div>
                     </div>
                   </>
                 );
@@ -9114,7 +9274,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <span style={{ width: "22px", height: "22px", borderRadius: "50%", background: "#fdf0d5", color: "#c98a17", fontSize: "0.7rem", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</span>
                         <div>
                           <div style={{ color: "#3d1a0a", fontSize: "0.85rem", fontWeight: 600 }}>{c.t}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.75rem", lineHeight: 1.45 }}>{c.d}</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.75rem", lineHeight: 1.45 }}>{c.d}</div>
                         </div>
                       </div>
                     ))}
@@ -9134,7 +9294,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: nivColor(p.niveau), marginTop: "6px", flexShrink: 0 }} />
                     <div>
                       <div style={{ color: "#3d1a0a", fontSize: "0.85rem", fontWeight: 600 }}>{p.titre}</div>
-                      <div style={{ color: "#a07848", fontSize: "0.75rem", lineHeight: 1.45 }}>{p.detail}</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.75rem", lineHeight: 1.45 }}>{p.detail}</div>
                     </div>
                   </div>
                 ))}
@@ -9145,7 +9305,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               <div style={{ color: "#e8213a", fontSize: "0.7rem", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" as const, margin: "0.9rem 0 -0.1rem", display: "flex", alignItems: "center", gap: "6px", borderTop: "1.5px solid #f0d8b8", paddingTop: "0.9rem" }}><Users size={13} /> Personnel & charges</div>
               {/* Liaison avec les charges */}
               <button onClick={() => setFinancesView("sorties")} style={{ ...CARD, width: "100%", padding: "0.7rem 0.9rem", display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>
-                <span style={{ color: "#a07848", fontSize: "0.78rem", display: "flex", alignItems: "center", gap: "6px" }}><CreditCard size={15} color="#e8213a" /> {charges.length} charges = <strong style={{ color: "#3d1a0a" }}>{fmt(totalCharges)} €</strong></span>
+                <span style={{ color: "#8a6238", fontSize: "0.78rem", display: "flex", alignItems: "center", gap: "6px" }}><CreditCard size={15} color="#e8213a" /> {charges.length} charges = <strong style={{ color: "#3d1a0a" }}>{fmt(totalCharges)} €</strong></span>
                 <span style={{ color: "#e8213a", fontSize: "0.75rem", fontWeight: 600, display: "flex", alignItems: "center" }}>Modifier <ChevronRight size={15} /></span>
               </button>
 
@@ -9154,7 +9314,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               {/* Productivité : CA par heure travaillée */}
               <div style={{ ...CARD, padding: "1rem" }}>
                 <div style={{ ...LBL, marginBottom: "0.3rem" }}>CA par heure travaillée</div>
-                <div style={{ color: "#c8a878", fontSize: "0.68rem", marginBottom: "0.6rem" }}>
+                <div style={{ color: "#94703f", fontSize: "0.68rem", marginBottom: "0.6rem" }}>
                   Croise tes ventes avec les heures déclarées par l'équipe
                 </div>
                 {prod.map(m => {
@@ -9164,12 +9324,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <span style={{ width: "62px", flexShrink: 0, color: "#3d1a0a", fontSize: "0.78rem" }}>
                         {new Date(m.mois + "-01T12:00:00").toLocaleDateString("fr-BE", { month: "long" })}
                       </span>
-                      <span style={{ flex: 1, color: "#a07848", fontSize: "0.72rem" }}>{Math.round(m.h)} h · {fmt(m.ca)} €</span>
+                      <span style={{ flex: 1, color: "#8a6238", fontSize: "0.72rem" }}>{Math.round(m.h)} h · {fmt(m.ca)} €</span>
                       <span style={{ color: bon ? "#1f6e42" : "#c98a17", fontSize: "0.9rem", fontWeight: 800 }}>{m.parH.toFixed(0)} €/h</span>
                     </div>
                   );
                 })}
-                <div style={{ color: "#a07848", fontSize: "0.7rem", marginTop: "0.6rem", lineHeight: 1.45 }}>
+                <div style={{ color: "#8a6238", fontSize: "0.7rem", marginTop: "0.6rem", lineHeight: 1.45 }}>
                   Une heure de travail te coûte ~16,40 € (coût employeur). Au-dessus de <strong>60 €/h</strong> de CA généré, tu es largement rentable.
                 </div>
               </div>
@@ -9184,24 +9344,24 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", marginBottom: "0.7rem" }}>
                   <span style={{ color: masseColor, fontSize: "2rem", fontWeight: "800" }}>{pctMasse.toFixed(1)}%</span>
-                  <span style={{ color: "#a07848", fontSize: "0.85rem" }}>du CA · {fmt(masseSalariale)} €</span>
+                  <span style={{ color: "#8a6238", fontSize: "0.85rem" }}>du CA · {fmt(masseSalariale)} €</span>
                 </div>
                 {/* Barre avec seuils */}
                 <div style={{ position: "relative" as const, background: "#f2e6d2", borderRadius: "20px", height: "10px", marginBottom: "0.35rem" }}>
                   <div style={{ background: masseColor, height: "10px", borderRadius: "20px", width: `${Math.min(pctMasse, 100)}%`, transition: "width 0.4s" }} />
                   <div style={{ position: "absolute" as const, left: "35%", top: "-3px", width: "2px", height: "16px", background: "#e8213a", borderRadius: "2px" }} />
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.64rem", color: "#c8a878" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.64rem", color: "#94703f" }}>
                   <span>0%</span><span style={{ color: "#e8213a" }}>plafond 35%</span><span>100%</span>
                 </div>
                 <div style={{ borderTop: "1px solid #f4e8d6", marginTop: "0.7rem", paddingTop: "0.5rem" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", padding: "0.18rem 0" }}>
                     <span style={{ color: "#6b4c2a", display: "flex", alignItems: "center", gap: "5px" }}><User size={13} /> Salaire gérant</span>
-                    <span style={{ color: "#3d1a0a", fontWeight: 600 }}>{fmt(gerant)} € <span style={{ color: "#c8a878", fontWeight: "normal" }}>({ca>0?((gerant/ca)*100).toFixed(1):0}%)</span></span>
+                    <span style={{ color: "#3d1a0a", fontWeight: 600 }}>{fmt(gerant)} € <span style={{ color: "#94703f", fontWeight: "normal" }}>({ca>0?((gerant/ca)*100).toFixed(1):0}%)</span></span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", padding: "0.18rem 0" }}>
                     <span style={{ color: "#6b4c2a", display: "flex", alignItems: "center", gap: "5px" }}><Users size={13} /> Employés</span>
-                    <span style={{ color: "#3d1a0a", fontWeight: 600 }}>{fmt(employesReels)} € <span style={{ color: "#c8a878", fontWeight: "normal" }}>({ca>0?((employesReels/ca)*100).toFixed(1):0}%)</span></span>
+                    <span style={{ color: "#3d1a0a", fontWeight: 600 }}>{fmt(employesReels)} € <span style={{ color: "#94703f", fontWeight: "normal" }}>({ca>0?((employesReels/ca)*100).toFixed(1):0}%)</span></span>
                   </div>
                 </div>
               </div>
@@ -9250,7 +9410,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <div style={{ ...CARD, padding: "0.9rem 1rem", display: "flex", alignItems: "center", gap: "9px" }}>
                   <Clock size={17} color="#c98a17" />
                   <div style={{ color: "#3d1a0a", fontSize: "0.83rem" }}>
-                    Dettes soldées en <strong>{moisDettes} mois</strong> <span style={{ color: "#a07848" }}>au rythme de {fmt(reste)} €/mois</span>
+                    Dettes soldées en <strong>{moisDettes} mois</strong> <span style={{ color: "#8a6238" }}>au rythme de {fmt(reste)} €/mois</span>
                   </div>
                 </div>
               )}
@@ -9280,7 +9440,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ color: "#4caf50", fontSize: "0.85rem", fontWeight: "bold" }}>{parseFloat(d.mensualite).toFixed(0)} €/mois</div>
                   </div>
                 ))}
-                {dettes.filter(d => d.avec_plan && d.mensualite).length === 0 && <div style={{ color: "#c8a878", fontSize: "0.82rem" }}>Aucun plan de paiement actif</div>}
+                {dettes.filter(d => d.avec_plan && d.mensualite).length === 0 && <div style={{ color: "#94703f", fontSize: "0.82rem" }}>Aucun plan de paiement actif</div>}
               </div>
               </>)}
             </div>
@@ -9294,7 +9454,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.8rem" }}>
               {([{id:"simu",label:"Simulateur",Icon:Percent},{id:"analyse",label:"Analyse",Icon:TrendingUp},{id:"propositions",label:"Propositions",Icon:Lightbulb}] as const).map(t => (
                 <button key={t.id} onClick={() => setCarteView(t.id)}
-                  style={{ background: carteView===t.id ? "#e8213a" : "#fff", color: carteView===t.id ? "#fff" : "#a07848", border: `1px solid ${carteView===t.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
+                  style={{ background: carteView===t.id ? "#e8213a" : "#fff", color: carteView===t.id ? "#fff" : "#8a6238", border: `1px solid ${carteView===t.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
                   <t.Icon size={14} /> {t.label}
                 </button>
               ))}
@@ -9339,7 +9499,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <div>
                     {/* Sélecteurs */}
                     <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "14px", padding: "1rem", marginBottom: "0.8rem" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.6rem" }}>1 · FORMULE</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.6rem" }}>1 · FORMULE</div>
                       <div style={{ display: "flex", flexWrap: "wrap" as const, gap: "0.4rem", marginBottom: "1rem" }}>
                         {formules.map(f => (
                           <button key={f} onClick={() => { setSimuFormule(f); const prem = menuProduits.find(p => p.categorie === f); setSimuProduitId(prem ? prem.id : null); }}
@@ -9349,7 +9509,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         ))}
                       </div>
 
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.6rem" }}>2 · BASE</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.6rem" }}>2 · BASE</div>
                       <div style={{ display: "flex", flexDirection: "column" as const, gap: "0.4rem", marginBottom: "1rem" }}>
                         {produitsFormule.map(p => (
                           <button key={p.id} onClick={() => setSimuProduitId(p.id)}
@@ -9358,10 +9518,10 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <span style={{ opacity: 0.8 }}>{p.prix_vente.toFixed(2)} €</span>
                           </button>
                         ))}
-                        {produitsFormule.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.8rem" }}>Aucune base pour cette formule</div>}
+                        {produitsFormule.length === 0 && <div style={{ color: "#94703f", fontSize: "0.8rem" }}>Aucune base pour cette formule</div>}
                       </div>
 
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.6rem" }}>3 · CHAPELURE</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.6rem" }}>3 · CHAPELURE</div>
                       <div style={{ display: "flex", flexWrap: "wrap" as const, gap: "0.4rem" }}>
                         {CHAPELURES.map(chap => (
                           <button key={chap.nom} onClick={() => setSimuChap(chap.nom)}
@@ -9371,7 +9531,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         ))}
                       </div>
 
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", margin: "0.8rem 0 0.6rem" }}>4 · SAUCE <span style={{ color: "#c8a878", fontWeight: "normal" }}>(0.15€ moy.)</span></div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", margin: "0.8rem 0 0.6rem" }}>4 · SAUCE <span style={{ color: "#94703f", fontWeight: "normal" }}>(0.15€ moy.)</span></div>
                       <div style={{ display: "flex", flexWrap: "wrap" as const, gap: "0.4rem" }}>
                         {["Ketchup","Mayonnaise","Spicy Mayo","Sriracha","BBQ","Aigre douce","Samouraï","Andalouse","Sekai"].map(s => (
                           <button key={s} onClick={() => setSimuSauce(s)}
@@ -9404,7 +9564,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         {/* Stats */}
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem", marginBottom: "0.8rem" }}>
                           <div style={{ background: "#fff8f0", borderRadius: "10px", padding: "0.7rem", textAlign: "center" }}>
-                            <div style={{ color: "#a07848", fontSize: "0.65rem", fontWeight: "600" }}>COÛT TOTAL</div>
+                            <div style={{ color: "#8a6238", fontSize: "0.65rem", fontWeight: "600" }}>COÛT TOTAL</div>
                             <div style={{ color: "#3d1a0a", fontSize: "1.1rem", fontWeight: "bold" }}>{totalCout.toFixed(3)} €</div>
                           </div>
                           <div style={{ background: "#f0fff4", borderRadius: "10px", padding: "0.7rem", textAlign: "center" }}>
@@ -9414,25 +9574,25 @@ A travaillé sans être au planning — qui a été remplacé ?
                         </div>
                         {/* Détail ingrédients */}
                         <div style={{ background: "#faebd7", borderRadius: "10px", padding: "0.7rem" }}>
-                          <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.4rem" }}>DÉTAIL COÛT</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.4rem" }}>DÉTAIL COÛT</div>
                           {menuRecettes.filter(r => r.produit_id === prodSelectionne.id && !CHAPELURES.map(c=>c.nom).includes(r.menu_ingredients?.nom)).map((r: any, i: number) => (
                             <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.1rem 0" }}>
                               <span style={{ color: "#6b4c2a" }}>{r.quantite !== 1 ? `×${r.quantite} ` : ""}{r.menu_ingredients?.nom}</span>
-                              <span style={{ color: "#a07848" }}>{(r.quantite * (r.menu_ingredients?.cout_unitaire || 0)).toFixed(3)} €</span>
+                              <span style={{ color: "#8a6238" }}>{(r.quantite * (r.menu_ingredients?.cout_unitaire || 0)).toFixed(3)} €</span>
                             </div>
                           ))}
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.1rem 0", borderTop: "1px dashed #f0d8b8", marginTop: "0.3rem" }}>
                             <span style={{ color: "#6b4c2a", fontWeight: "600" }}>{chapSelectionnee.nom}</span>
-                            <span style={{ color: "#a07848", fontWeight: "600" }}>{chapSelectionnee.cout.toFixed(3)} €</span>
+                            <span style={{ color: "#8a6238", fontWeight: "600" }}>{chapSelectionnee.cout.toFixed(3)} €</span>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem", padding: "0.1rem 0" }}>
                             <span style={{ color: "#6b4c2a" }}>{simuSauce}</span>
-                            <span style={{ color: "#a07848" }}>inclus (moy.)</span>
+                            <span style={{ color: "#8a6238" }}>inclus (moy.)</span>
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div style={{ color: "#c8a878", textAlign: "center", padding: "2rem", fontSize: "0.85rem" }}>Sélectionne une base pour voir le calcul</div>
+                      <div style={{ color: "#94703f", textAlign: "center", padding: "2rem", fontSize: "0.85rem" }}>Sélectionne une base pour voir le calcul</div>
                     )}
                   </div>
                 );
@@ -9450,7 +9610,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     </div>
 
                     <div style={{ background: "#fdf6e9", border: "1px solid #efe0c9", borderRadius: "14px", padding: "0.9rem", marginBottom: "0.8rem" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: 700, marginBottom: "0.4rem" }}>SUR QUOI C&apos;EST BAS&Eacute;</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: 700, marginBottom: "0.4rem" }}>SUR QUOI C&apos;EST BAS&Eacute;</div>
                       <div style={{ color: "#3d1a0a", fontSize: "0.78rem", lineHeight: 1.55 }}>
                         Analyse de <strong>2 477 commandes</strong> (avril 2026) :
                         <table style={{ width: "100%", fontSize: "0.75rem", marginTop: "0.4rem", borderCollapse: "collapse" }}>
@@ -9459,7 +9619,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                               <tr key={k} style={{ borderTop: k === 0 ? "none" : "1px solid #efe0c9" }}>
                                 <td style={{ color: "#3d1a0a", padding: "0.18rem 0" }}>{r[0]}</td>
                                 <td style={{ color: "#e8213a", fontWeight: 700, textAlign: "right", padding: "0.18rem 0" }}>{r[1]}</td>
-                                <td style={{ color: "#a07848", textAlign: "right", width: "48px", padding: "0.18rem 0" }}>{r[2]}</td>
+                                <td style={{ color: "#8a6238", textAlign: "right", width: "48px", padding: "0.18rem 0" }}>{r[2]}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -9494,14 +9654,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                                   <button onClick={() => setActionOpen(ouv ? null : a.id)}
                                     style={{ flex: 1, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: "Poppins, sans-serif", minWidth: 0 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "0.15rem" }}>
-                                      <span style={{ background: "#faebd7", color: "#a07848", fontSize: "0.64rem", fontWeight: 700, padding: "0.1rem 0.4rem", borderRadius: "20px" }}>{a.priorite}</span>
+                                      <span style={{ background: "#faebd7", color: "#8a6238", fontSize: "0.64rem", fontWeight: 700, padding: "0.1rem 0.4rem", borderRadius: "20px" }}>{a.priorite}</span>
                                       <span style={{ color: "#3d1a0a", fontSize: "0.86rem", fontWeight: 700, flex: 1, textDecoration: a.fait ? "line-through" : "none" }}>{a.titre}</span>
                                       <ChevronRight size={14} color="#c8a878" style={{ transform: ouv ? "rotate(90deg)" : "none", transition: "transform 0.15s" }} />
                                     </div>
-                                    <div style={{ color: "#a07848", fontSize: "0.74rem", marginBottom: "0.4rem" }}>{a.description}</div>
+                                    <div style={{ color: "#8a6238", fontSize: "0.74rem", marginBottom: "0.4rem" }}>{a.description}</div>
                                     <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
                                       <span style={{ background: "#f0fff4", color: "#1f6e42", fontSize: "0.7rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: "20px" }}>+{Number(a.impact_min)} a {Number(a.impact_max)} &euro;/mois</span>
-                                      <span style={{ background: "#faf3e8", color: "#a07848", fontSize: "0.7rem", padding: "0.15rem 0.5rem", borderRadius: "20px" }}>{a.effort}</span>
+                                      <span style={{ background: "#faf3e8", color: "#8a6238", fontSize: "0.7rem", padding: "0.15rem 0.5rem", borderRadius: "20px" }}>{a.effort}</span>
                                       <span style={{ background: "#fdf0d5", color: "#c98a17", fontSize: "0.7rem", padding: "0.15rem 0.5rem", borderRadius: "20px" }}>{a.cout}</span>
                                     </div>
                                   </button>
@@ -9533,16 +9693,16 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <button onClick={() => setPropOpen(ouvert ? null : pr.id)}
                             style={{ width: "100%", background: "none", border: "none", padding: "0.9rem", cursor: "pointer", fontFamily: "Poppins, sans-serif", textAlign: "left" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "0.4rem" }}>
-                              <span style={{ background: pr.recommande ? "#1f6e42" : "#faebd7", color: pr.recommande ? "#fff" : "#a07848", fontSize: "0.68rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: "20px" }}>{pr.code}</span>
+                              <span style={{ background: pr.recommande ? "#1f6e42" : "#faebd7", color: pr.recommande ? "#fff" : "#8a6238", fontSize: "0.68rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: "20px" }}>{pr.code}</span>
                               <span style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: 700, flex: 1 }}>{pr.nom}</span>
                               <span style={{ color: "#e8213a", fontSize: "1.05rem", fontWeight: 800 }}>{Number(pr.prix).toFixed(2)} &euro;</span>
                               <ChevronRight size={15} color="#c8a878" style={{ transform: ouvert ? "rotate(90deg)" : "none", transition: "transform 0.15s" }} />
                             </div>
-                            {pr.verdict && <div style={{ display: "inline-block", background: pr.verdict.indexOf("DECONSEILLE") >= 0 || pr.verdict.indexOf("D\u00c9CONSEILLE") >= 0 ? "#fff0f0" : pr.recommande ? "#f0fff4" : "#faf3e8", color: pr.verdict.indexOf("DECONSEILLE") >= 0 || pr.verdict.indexOf("D\u00c9CONSEILLE") >= 0 ? "#e8213a" : pr.recommande ? "#1f6e42" : "#a07848", fontSize: "0.66rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: "20px", marginBottom: "0.35rem", letterSpacing: "0.3px" }}>{pr.verdict}</div>}
-                            <div style={{ color: "#a07848", fontSize: "0.75rem", marginBottom: "0.5rem" }}>{pr.composition}</div>
+                            {pr.verdict && <div style={{ display: "inline-block", background: pr.verdict.indexOf("DECONSEILLE") >= 0 || pr.verdict.indexOf("D\u00c9CONSEILLE") >= 0 ? "#fff0f0" : pr.recommande ? "#f0fff4" : "#faf3e8", color: pr.verdict.indexOf("DECONSEILLE") >= 0 || pr.verdict.indexOf("D\u00c9CONSEILLE") >= 0 ? "#e8213a" : pr.recommande ? "#1f6e42" : "#8a6238", fontSize: "0.66rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: "20px", marginBottom: "0.35rem", letterSpacing: "0.3px" }}>{pr.verdict}</div>}
+                            <div style={{ color: "#8a6238", fontSize: "0.75rem", marginBottom: "0.5rem" }}>{pr.composition}</div>
                             <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                               <span style={{ background: "#f0fff4", color: "#1f6e42", fontSize: "0.72rem", fontWeight: 700, padding: "0.2rem 0.55rem", borderRadius: "20px" }}>Marge {marge.toFixed(2)} &euro;</span>
-                              <span style={{ background: "#faf3e8", color: "#a07848", fontSize: "0.72rem", padding: "0.2rem 0.55rem", borderRadius: "20px" }}>FC {fc.toFixed(1)} %</span>
+                              <span style={{ background: "#faf3e8", color: "#8a6238", fontSize: "0.72rem", padding: "0.2rem 0.55rem", borderRadius: "20px" }}>FC {fc.toFixed(1)} %</span>
                               <span style={{ background: Number(pr.impact_mois) < 0 ? "#fff0f0" : "#fdf0d5", color: Number(pr.impact_mois) < 0 ? "#e8213a" : "#c98a17", fontSize: "0.72rem", fontWeight: 700, padding: "0.2rem 0.55rem", borderRadius: "20px" }}>{Number(pr.impact_mois) > 0 ? "+" : ""}{Number(pr.impact_mois).toLocaleString("fr-BE")} &euro;/mois</span>
                             </div>
                           </button>
@@ -9551,7 +9711,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <div style={{ background: "#faf3e8", padding: "0.9rem", borderTop: "1px solid #efe0c9" }}>
                               {pr.pourquoi && (
                                 <div style={{ background: "#fff", borderLeft: "3px solid " + (pr.recommande ? "#1f6e42" : "#c8a878"), borderRadius: "0 10px 10px 0", padding: "0.7rem 0.8rem", marginBottom: "0.7rem" }}>
-                                  <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, marginBottom: "0.35rem" }}>POURQUOI</div>
+                                  <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700, marginBottom: "0.35rem" }}>POURQUOI</div>
                                   {String(pr.pourquoi).split("\n\n").map((par, k) => (
                                     <div key={k} style={{ color: "#3d1a0a", fontSize: "0.79rem", lineHeight: 1.55, marginBottom: "0.45rem" }}>{par}</div>
                                   ))}
@@ -9559,11 +9719,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                               )}
                               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginBottom: "0.7rem" }}>
                                 <div style={{ background: "#fff", borderRadius: "10px", padding: "0.6rem", textAlign: "center" }}>
-                                  <div style={{ color: "#a07848", fontSize: "0.62rem" }}>COUT MATIERES</div>
+                                  <div style={{ color: "#8a6238", fontSize: "0.62rem" }}>COUT MATIERES</div>
                                   <div style={{ color: "#3d1a0a", fontSize: "1rem", fontWeight: 800 }}>{Number(pr.cout).toFixed(2)} &euro;</div>
                                 </div>
                                 <div style={{ background: "#fff", borderRadius: "10px", padding: "0.6rem", textAlign: "center" }}>
-                                  <div style={{ color: "#a07848", fontSize: "0.62rem" }}>VENDU SEPAREMENT</div>
+                                  <div style={{ color: "#8a6238", fontSize: "0.62rem" }}>VENDU SEPAREMENT</div>
                                   <div style={{ color: "#3d1a0a", fontSize: "1rem", fontWeight: 800 }}>{pr.prix_separe ? Number(pr.prix_separe).toFixed(2) + " \u20AC" : "-"}</div>
                                 </div>
                               </div>
@@ -9573,11 +9733,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                                 </div>
                               )}
                               <div style={{ marginBottom: "0.6rem" }}>
-                                <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700 }}>CIBLE</div>
+                                <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700 }}>CIBLE</div>
                                 <div style={{ color: "#3d1a0a", fontSize: "0.78rem" }}>{pr.cible}</div>
                               </div>
                               <div style={{ marginBottom: "0.6rem" }}>
-                                <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700 }}>HYPOTHESE DE CALCUL</div>
+                                <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700 }}>HYPOTHESE DE CALCUL</div>
                                 <div style={{ color: "#3d1a0a", fontSize: "0.78rem", lineHeight: 1.5 }}>{pr.hypothese}</div>
                                 <div style={{ color: Number(pr.impact_mois) < 0 ? "#e8213a" : "#1f6e42", fontSize: "0.8rem", fontWeight: 700, marginTop: "0.2rem" }}>{Number(pr.impact_jour) > 0 ? "+" : ""}{Number(pr.impact_jour)} &euro;/jour &middot; {Number(pr.impact_mois) > 0 ? "+" : ""}{Number(pr.impact_mois).toLocaleString("fr-BE")} &euro;/mois</div>
                               </div>
@@ -9590,7 +9750,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         </div>
                       );
                     })}
-                    <div style={{ color: "#c8a878", fontSize: "0.68rem", textAlign: "center", marginTop: "0.6rem", lineHeight: 1.5 }}>
+                    <div style={{ color: "#94703f", fontSize: "0.68rem", textAlign: "center", marginTop: "0.6rem", lineHeight: 1.5 }}>
                       Couts calcules sur la base Saucisse/Mozza (ton produit n1).<br/>Les impacts sont des estimations, pas des garanties.
                     </div>
                   </div>
@@ -9614,7 +9774,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <div style={{ display: "flex", gap: "0.35rem", overflowX: "auto", marginBottom: "0.7rem", paddingBottom: "0.2rem" }}>
                     {familles.map(f => (
                       <button key={f} onClick={() => setAnalyseFamille(f)}
-                        style={{ background: analyseFamille === f ? "#3d1a0a" : "#fff", color: analyseFamille === f ? "#fff" : "#a07848", border: `1px solid ${analyseFamille === f ? "#3d1a0a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.35rem 0.75rem", fontSize: "0.73rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif", flexShrink: 0, whiteSpace: "nowrap" as const }}>
+                        style={{ background: analyseFamille === f ? "#3d1a0a" : "#fff", color: analyseFamille === f ? "#fff" : "#8a6238", border: `1px solid ${analyseFamille === f ? "#3d1a0a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.35rem 0.75rem", fontSize: "0.73rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif", flexShrink: 0, whiteSpace: "nowrap" as const }}>
                         {f}
                       </button>
                     ))}
@@ -9632,7 +9792,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: color, flexShrink: 0 }} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ color: "#3d1a0a", fontSize: "0.83rem", fontWeight: 600, whiteSpace: "nowrap" as const, overflow: "hidden", textOverflow: "ellipsis" }}>{p.nom}</div>
-                              <div style={{ color: "#c8a878", fontSize: "0.67rem" }}>{p.categorie} · {p.prix_vente.toFixed(2)} €</div>
+                              <div style={{ color: "#94703f", fontSize: "0.67rem" }}>{p.categorie} · {p.prix_vente.toFixed(2)} €</div>
                             </div>
                             <div style={{ textAlign: "right" as const, flexShrink: 0 }}>
                               <div style={{ color: "#1f6e42", fontSize: "0.85rem", fontWeight: 700 }}>{marge.toFixed(2)} €</div>
@@ -9643,16 +9803,16 @@ A travaillé sans être au planning — qui a été remplacé ?
 
                           {open && (
                             <div style={{ background: "#faf3e8", padding: "0 0.85rem 0.8rem" }}>
-                              <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, padding: "0.3rem 0" }}>COMPOSITION — {cout.toFixed(3)} €</div>
+                              <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700, padding: "0.3rem 0" }}>COMPOSITION — {cout.toFixed(3)} €</div>
                               {menuRecettes.filter(r => r.produit_id === p.id && !CHAPELURES.map(c => c.nom).includes(r.menu_ingredients?.nom)).map((r: any, k: number) => (
                                 <div key={k} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.73rem", padding: "0.08rem 0" }}>
                                   <span style={{ color: "#6b4c2a" }}>{r.quantite !== 1 ? `×${r.quantite} ` : ""}{r.menu_ingredients?.nom}</span>
-                                  <span style={{ color: "#a07848" }}>{(r.quantite * (r.menu_ingredients?.cout_unitaire || 0)).toFixed(3)} €</span>
+                                  <span style={{ color: "#8a6238" }}>{(r.quantite * (r.menu_ingredients?.cout_unitaire || 0)).toFixed(3)} €</span>
                                 </div>
                               ))}
                               {menuRecettes.some(r => r.produit_id === p.id && CHAPELURES.map(c => c.nom).includes(r.menu_ingredients?.nom)) && (
                                 <>
-                                  <div style={{ color: "#a07848", fontSize: "0.66rem", fontWeight: 700, padding: "0.5rem 0 0.2rem" }}>SELON LA CHAPELURE</div>
+                                  <div style={{ color: "#8a6238", fontSize: "0.66rem", fontWeight: 700, padding: "0.5rem 0 0.2rem" }}>SELON LA CHAPELURE</div>
                                   {CHAPELURES.map(chap => {
                                     const c2 = getCoutBase(p.id) + chap.cout;
                                     const pv = p.prix_vente + chap.supplement;
@@ -9675,10 +9835,10 @@ A travaillé sans être au planning — qui a été remplacé ?
                       );
                     })}
                   </div>
-                  <div style={{ color: "#c8a878", fontSize: "0.67rem", marginTop: "0.6rem", textAlign: "center" as const }}>
+                  <div style={{ color: "#94703f", fontSize: "0.67rem", marginTop: "0.6rem", textAlign: "center" as const }}>
                     Classé par marge · chapelure simple de référence · touche un produit pour le détail
                   </div>
-                  {menuProduits.length === 0 && <div style={{ color: "#c8a878", textAlign: "center", padding: "3rem" }}>Aucun produit dans la carte</div>}
+                  {menuProduits.length === 0 && <div style={{ color: "#94703f", textAlign: "center", padding: "3rem" }}>Aucun produit dans la carte</div>}
                 </div>
               );
             })()}
@@ -9692,7 +9852,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.8rem" }}>
               {[{id:"historique",label:"Historique",Icon:ListChecks},{id:"form",label:"Nouvel event",Icon:Plus}].map(t => (
                 <button key={t.id} onClick={() => { setEventView(t.id as any); if (t.id==="historique") loadEvents(); if (t.id==="form") { resetEventForm(); setShowEventForm(true); } }}
-                  style={{ background: eventView===t.id ? "#e8213a" : "#fff", color: eventView===t.id ? "#fff" : "#a07848", border: `1px solid ${eventView===t.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
+                  style={{ background: eventView===t.id ? "#e8213a" : "#fff", color: eventView===t.id ? "#fff" : "#8a6238", border: `1px solid ${eventView===t.id ? "#e8213a" : "#efe0c9"}`, borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}>
                   <t.Icon size={14} /> {t.label}
                 </button>
               ))}
@@ -9702,7 +9862,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             {eventView === "historique" && (
               <div>
                 {eventsLoading && <div style={{ textAlign: "center", padding: "2rem", color: "#e8213a" }}>Chargement...</div>}
-                {!eventsLoading && events.length === 0 && <div style={{ color: "#c8a878", textAlign: "center", padding: "3rem", fontSize: "0.85rem" }}>Aucun event enregistré</div>}
+                {!eventsLoading && events.length === 0 && <div style={{ color: "#94703f", textAlign: "center", padding: "3rem", fontSize: "0.85rem" }}>Aucun event enregistré</div>}
                 {events.map(ev => {
                   const locPct = ev.cout_location_mode === "pct" ? (parseFloat(ev.cout_location_pct)||0)/100 : 0;
                   const locEur = ev.cout_location_mode === "pct" ? 0 : (parseFloat(ev.cout_location)||0);
@@ -9720,19 +9880,19 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "bold" }}>
                             <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", marginRight: "6px", background: rentable===true ? "#4caf50" : rentable===false ? "#e8213a" : "#c8a878" }} />{ev.nom}
                           </div>
-                          {ev.date_event && <div style={{ color: "#a07848", fontSize: "0.72rem" }}>{new Date(ev.date_event+"T12:00:00").toLocaleDateString("fr-BE", { day:"numeric", month:"long", year:"numeric" })}</div>}
+                          {ev.date_event && <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>{new Date(ev.date_event+"T12:00:00").toLocaleDateString("fr-BE", { day:"numeric", month:"long", year:"numeric" })}</div>}
                         </div>
                         <div style={{ display: "flex", gap: "0.3rem" }}>
-                          <button onClick={() => loadEventForm(ev, true)} style={{ background: "#faebd7", color: "#a07848", border: "1.5px solid #f5c842", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.72rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold" }}>Modifier</button>
-                          <button onClick={() => loadEventForm(ev, false)} style={{ background: "#faebd7", color: "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.72rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold" }}>Copier</button>
-                          <button onClick={() => handleDeleteEventRenta(ev)} style={{ background: "none", color: "#c8a878", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
+                          <button onClick={() => loadEventForm(ev, true)} style={{ background: "#faebd7", color: "#8a6238", border: "1.5px solid #f5c842", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.72rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold" }}>Modifier</button>
+                          <button onClick={() => loadEventForm(ev, false)} style={{ background: "#faebd7", color: "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.72rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: "bold" }}>Copier</button>
+                          <button onClick={() => handleDeleteEventRenta(ev)} style={{ background: "none", color: "#94703f", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
                         </div>
                       </div>
                       {/* Tags résumé */}
                       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: ca == null ? "0.7rem" : "0" }}>
-                        <span style={{ background: "#faebd7", color: "#a07848", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem" }}>Coûts : {coutsFixes.toLocaleString("fr-BE")} €</span>
-                        <span style={{ background: "#faebd7", color: "#a07848", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem" }}>Food cost : {(taux*100).toFixed(0)}%</span>
-                        {tva != null && <span style={{ background: "#faebd7", color: "#a07848", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem" }}>TVA 6% : −{Math.round(tva).toLocaleString("fr-BE")} €</span>}
+                        <span style={{ background: "#faebd7", color: "#8a6238", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem" }}>Coûts : {coutsFixes.toLocaleString("fr-BE")} €</span>
+                        <span style={{ background: "#faebd7", color: "#8a6238", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem" }}>Food cost : {(taux*100).toFixed(0)}%</span>
+                        {tva != null && <span style={{ background: "#faebd7", color: "#8a6238", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem" }}>TVA 6% : −{Math.round(tva).toLocaleString("fr-BE")} €</span>}
                         {ca != null && <span style={{ background: ca >= seuilMin ? "#f5fff8" : "#fff5f5", color: ca >= seuilMin ? "#4caf50" : "#e8213a", fontSize: "0.7rem", borderRadius: "6px", padding: "0.2rem 0.5rem", fontWeight: "bold" }}>CA réel : {ca.toLocaleString("fr-BE")} €</span>}
                         {profit != null && <span style={{ background: profit >= 0 ? "#f5fff8" : "#fff5f5", color: profit >= 0 ? "#4caf50" : "#e8213a", fontSize: "0.75rem", borderRadius: "6px", padding: "0.2rem 0.5rem", fontWeight: "900" }}>{profit >= 0 ? "+" : ""}{Math.round(profit).toLocaleString("fr-BE")} €</span>}
                       </div>
@@ -9743,16 +9903,16 @@ A travaillé sans être au planning — qui a été remplacé ?
                         if (!b) return null;
                         return (
                           <div style={{ background: "#fffdf5", border: "1.5px solid #f5c842", borderRadius: "10px", padding: "0.7rem 0.9rem", marginTop: "0.6rem" }}>
-                            <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.4rem" }}>BILAN MATIÈRE</div>
+                            <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", marginBottom: "0.4rem" }}>BILAN MATIÈRE</div>
                             <div style={{ color: "#3d1a0a", fontSize: "0.78rem" }}>
                               {b.cartonsS > 0 && <>{b.cartonsS} carton{b.cartonsS > 1 ? "s" : ""} saucisse</>}
                               {b.cartonsS > 0 && b.cartonsF > 0 ? " · " : ""}
                               {b.cartonsF > 0 && <>{b.cartonsF} carton{b.cartonsF > 1 ? "s" : ""} fromage</>}
-                              <span style={{ color: "#a07848" }}> ({Math.round(b.saucisses)} saucisses · {Math.round(b.morceaux)} morceaux)</span>
+                              <span style={{ color: "#8a6238" }}> ({Math.round(b.saucisses)} saucisses · {Math.round(b.morceaux)} morceaux)</span>
                             </div>
                             <div style={{ color: "#3d1a0a", fontSize: "0.78rem", marginTop: "0.25rem" }}>
                               → <b>{Math.floor(b.possibles)} corndogs possibles</b>
-                              <span style={{ color: "#a07848" }}> · {b.coutEmporte.toFixed(0)} € emportés · limité par le {b.limitant}</span>
+                              <span style={{ color: "#8a6238" }}> · {b.coutEmporte.toFixed(0)} € emportés · limité par le {b.limitant}</span>
                             </div>
                             {b.vendus != null && (
                               <>
@@ -9762,7 +9922,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                                 </div>
                                 <div style={{ color: b.tauxReel! > taux ? "#e8213a" : "#1f6e42", fontSize: "0.78rem", fontWeight: 700, marginTop: "0.25rem" }}>
                                   Food cost réel ≈ {(b.tauxReel! * 100).toFixed(1)} %
-                                  <span style={{ color: "#a07848", fontWeight: 400 }}> (estimé à {(taux * 100).toFixed(0)} %)</span>
+                                  <span style={{ color: "#8a6238", fontWeight: 400 }}> (estimé à {(taux * 100).toFixed(0)} %)</span>
                                 </div>
                                 {b.reste! < 0 && (
                                   <div style={{ color: "#b45309", fontSize: "0.68rem", marginTop: "0.25rem" }}>
@@ -9791,7 +9951,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       {/* Event pas encore eu lieu → projection */}
                       {ca == null && (
                         <div style={{ background: "#faebd7", borderRadius: "10px", padding: "0.7rem 0.8rem" }}>
-                          <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "600", marginBottom: "0.5rem" }}>OBJECTIFS CA POUR ÊTRE RENTABLE</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "600", marginBottom: "0.5rem" }}>OBJECTIFS CA POUR ÊTRE RENTABLE</div>
                           {[
                             { label: "Seuil minimum", mult: 1, color: "#e8213a" },
                             { label: "+25% marge", mult: 1.25, color: "#f5a623" },
@@ -9804,7 +9964,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                               <div key={label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.3rem 0", borderTop: "1px solid #f0d8b8" }}>
                                 <div>
                                   <div style={{ color: "#3d1a0a", fontSize: "0.78rem", fontWeight: "bold" }}>{Math.ceil(caObj).toLocaleString("fr-BE")} € CA</div>
-                                  <div style={{ color: "#a07848", fontSize: "0.65rem" }}>Food cost : {Math.ceil(foodCost).toLocaleString("fr-BE")} € · ≈ {Math.ceil(caObj/PRIX_CORNDOG_EVENT).toLocaleString("fr-BE")} corndogs</div>
+                                  <div style={{ color: "#8a6238", fontSize: "0.65rem" }}>Food cost : {Math.ceil(foodCost).toLocaleString("fr-BE")} € · ≈ {Math.ceil(caObj/PRIX_CORNDOG_EVENT).toLocaleString("fr-BE")} corndogs</div>
                                 </div>
                                 <div style={{ color, fontSize: "0.85rem", fontWeight: "900" }}>
                                   {mult === 1 ? "0 €" : `+${Math.round(profitObj).toLocaleString("fr-BE")} €`}
@@ -9817,13 +9977,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                       {/* Event eu lieu avec CA → barre de progression vs seuil */}
                       {ca != null && (
                         <div style={{ marginTop: "0.5rem" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.65rem", color: "#a07848", marginBottom: "0.2rem" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.65rem", color: "#8a6238", marginBottom: "0.2rem" }}>
                             <span>0 €</span><span>Seuil {Math.ceil(seuilMin).toLocaleString("fr-BE")} €</span>
                           </div>
                           <div style={{ background: "#f0d8b8", borderRadius: "4px", height: "8px" }}>
                             <div style={{ background: profit! >= 0 ? "#4caf50" : "#e8213a", height: "8px", borderRadius: "4px", width: `${Math.min(100, (ca / seuilMin) * 100).toFixed(0)}%`, transition: "width 0.4s" }} />
                           </div>
-                          <div style={{ color: "#a07848", fontSize: "0.65rem", marginTop: "0.2rem" }}>Food cost réel : {Math.ceil(ca * taux).toLocaleString("fr-BE")} €</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.65rem", marginTop: "0.2rem" }}>Food cost réel : {Math.ceil(ca * taux).toLocaleString("fr-BE")} €</div>
                         </div>
                       )}
                     </div>
@@ -9843,7 +10003,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <input type="date" value={eventDate} onChange={e => setEventDate(e.target.value)}
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 0.8rem", borderRadius: "8px", fontSize: "0.85rem", outline: "none", flex: 1, fontFamily: "'Poppins', sans-serif" }} />
                   </div>
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>COÛTS DE L'EVENT</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>COÛTS DE L'EVENT</div>
                   {/* Location / loyer : € fixe ou % du CA */}
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.45rem" }}>
                     <div style={{ color: "#3d1a0a", fontSize: "0.82rem", flex: 1 }}>Location / place</div>
@@ -9856,13 +10016,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <>
                           <input value={eventLocation} onChange={e => setEventLocation(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="0"
                             style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.55rem 0.5rem", fontSize: "0.9rem", outline: "none", width: "85px", fontFamily: "'Poppins', sans-serif", textAlign: "right" }} />
-                          <span style={{ color: "#a07848", paddingRight: "0.5rem", fontSize: "0.85rem" }}>€</span>
+                          <span style={{ color: "#8a6238", paddingRight: "0.5rem", fontSize: "0.85rem" }}>€</span>
                         </>
                       ) : (
                         <>
                           <input value={eventLocationPct} onChange={e => setEventLocationPct(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="0"
                             style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.55rem 0.5rem", fontSize: "0.9rem", outline: "none", width: "85px", fontFamily: "'Poppins', sans-serif", textAlign: "right" }} />
-                          <span style={{ color: "#a07848", paddingRight: "0.5rem", fontSize: "0.85rem" }}>% du CA</span>
+                          <span style={{ color: "#8a6238", paddingRight: "0.5rem", fontSize: "0.85rem" }}>% du CA</span>
                         </>
                       )}
                     </div>
@@ -9881,7 +10041,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", alignItems: "center", background: "#faebd7", border: "1.5px solid #f0d8b8", borderRadius: "8px", overflow: "hidden" }}>
                         <input value={val} onChange={e => set(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="0"
                           style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.55rem 0.5rem", fontSize: "0.9rem", outline: "none", width: "85px", fontFamily: "'Poppins', sans-serif", textAlign: "right" }} />
-                        <span style={{ color: "#a07848", paddingRight: "0.5rem", fontSize: "0.85rem" }}>€</span>
+                        <span style={{ color: "#8a6238", paddingRight: "0.5rem", fontSize: "0.85rem" }}>€</span>
                       </div>
                     </div>
                   ))}
@@ -9897,20 +10057,20 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", alignItems: "center", background: "#faebd7", border: "1.5px solid #f5c842", borderRadius: "8px", overflow: "hidden" }}>
                         <input value={eventTauxIngredients} onChange={e => setEventTauxIngredients(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="18"
                           style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.6rem 1rem", fontSize: "0.95rem", outline: "none", flex: 1, fontFamily: "'Poppins', sans-serif" }} />
-                        <span style={{ color: "#a07848", paddingRight: "0.8rem", fontSize: "0.9rem" }}>%</span>
+                        <span style={{ color: "#8a6238", paddingRight: "0.8rem", fontSize: "0.9rem" }}>%</span>
                       </div>
                     ) : (
                       <div style={{ display: "flex", alignItems: "center", background: "#faebd7", border: "1.5px solid #f5c842", borderRadius: "8px", overflow: "hidden" }}>
                         <input value={eventFoodCostEur} onChange={e => setEventFoodCostEur(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="Montant ingrédients (€)"
                           style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.6rem 1rem", fontSize: "0.95rem", outline: "none", flex: 1, fontFamily: "'Poppins', sans-serif" }} />
-                        <span style={{ color: "#a07848", paddingRight: "0.8rem", fontSize: "0.9rem" }}>€</span>
+                        <span style={{ color: "#8a6238", paddingRight: "0.8rem", fontSize: "0.9rem" }}>€</span>
                       </div>
                     )}
                   </div>
                   <div style={{ margin: "0.6rem 0" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.4rem" }}>
                       <div style={{ color: "#3d1a0a", fontSize: "0.82rem", flex: 1 }}>TVA</div>
-                      <span style={{ background: "#faebd7", color: "#a07848", fontSize: "0.68rem", fontWeight: 600, borderRadius: "6px", padding: "0.15rem 0.45rem" }}>automatique</span>
+                      <span style={{ background: "#faebd7", color: "#8a6238", fontSize: "0.68rem", fontWeight: 600, borderRadius: "6px", padding: "0.15rem 0.45rem" }}>automatique</span>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", background: "#f5efe3", border: "1.5px solid #f0d8b8", borderRadius: "8px", overflow: "hidden" }}>
                       <div style={{ color: "#3d1a0a", padding: "0.6rem 1rem", fontSize: "0.95rem", flex: 1, fontFamily: "'Poppins', sans-serif" }}>
@@ -9919,13 +10079,13 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <span style={{ color: "#e8213a", fontWeight: 700 }}> · −{Math.round((parseFloat(eventCaRealise)||0) * TVA_PART_TTC).toLocaleString("fr-BE")} €</span>
                         )}
                       </div>
-                      <span style={{ color: "#a07848", paddingRight: "0.8rem", fontSize: "0.75rem" }}>du CA TTC</span>
+                      <span style={{ color: "#8a6238", paddingRight: "0.8rem", fontSize: "0.75rem" }}>du CA TTC</span>
                     </div>
-                    <div style={{ color: "#a07848", fontSize: "0.65rem", marginTop: "0.25rem" }}>
+                    <div style={{ color: "#8a6238", fontSize: "0.65rem", marginTop: "0.25rem" }}>
                       Déduite automatiquement du bénéfice et du seuil de rentabilité.
                     </div>
                   </div>
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>MARCHANDISE EMPORTÉE (optionnel)</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>MARCHANDISE EMPORTÉE (optionnel)</div>
                   {[
                     { label: "Cartons de saucisse", val: eventQteSaucisse, set: setEventQteSaucisse },
                     { label: "Cartons de fromage", val: eventQteFromage, set: setEventQteFromage },
@@ -9935,27 +10095,27 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", alignItems: "center", background: "#faebd7", border: "1.5px solid #f0d8b8", borderRadius: "8px", overflow: "hidden", width: "48%" }}>
                         <input value={val} onChange={e => set(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="0"
                           style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.6rem 0.9rem", fontSize: "0.95rem", outline: "none", flex: 1, width: "100%", fontFamily: "'Poppins', sans-serif" }} />
-                        <span style={{ color: "#a07848", paddingRight: "0.8rem", fontSize: "0.85rem" }}>cartons</span>
+                        <span style={{ color: "#8a6238", paddingRight: "0.8rem", fontSize: "0.85rem" }}>cartons</span>
                       </div>
                     </div>
                   ))}
-                  <div style={{ color: "#a07848", fontSize: "0.65rem", marginBottom: "0.2rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.65rem", marginBottom: "0.2rem" }}>
                     Sert à mesurer le food cost réel et le reste de marchandise. Un corndog = 1 pièce de garniture.
                   </div>
 
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>OBJECTIF DE BÉNÉFICE (avant l'event)</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>OBJECTIF DE BÉNÉFICE (avant l'event)</div>
                   <div style={{ display: "flex", alignItems: "center", background: "#faebd7", border: "1.5px solid #f5c84266", borderRadius: "8px", overflow: "hidden", marginBottom: "0.3rem" }}>
                     <input value={eventObjectif} onChange={e => setEventObjectif(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="Ex: 5000"
                       style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.7rem 1rem", fontSize: "0.95rem", outline: "none", flex: 1, fontFamily: "'Poppins', sans-serif" }} />
-                    <span style={{ color: "#a07848", paddingRight: "0.8rem", fontSize: "0.9rem" }}>€ de bénéf.</span>
+                    <span style={{ color: "#8a6238", paddingRight: "0.8rem", fontSize: "0.9rem" }}>€ de bénéf.</span>
                   </div>
-                  <div style={{ color: "#c8a878", fontSize: "0.68rem", marginBottom: "0.8rem" }}>On te dira le CA à faire pour atteindre cet objectif tant que le CA réel n'est pas rentré.</div>
+                  <div style={{ color: "#94703f", fontSize: "0.68rem", marginBottom: "0.8rem" }}>On te dira le CA à faire pour atteindre cet objectif tant que le CA réel n'est pas rentré.</div>
 
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>CA RÉALISÉ (optionnel — après l'event)</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "600", margin: "0.6rem 0 0.4rem" }}>CA RÉALISÉ (optionnel — après l'event)</div>
                   <div style={{ display: "flex", alignItems: "center", background: "#faebd7", border: "1.5px solid #4caf5044", borderRadius: "8px", overflow: "hidden", marginBottom: "0.8rem" }}>
                     <input value={eventCaRealise} onChange={e => setEventCaRealise(e.target.value.replace(",", "."))} inputMode="decimal" type="text" placeholder="0"
                       style={{ background: "transparent", border: "none", color: "#3d1a0a", padding: "0.7rem 1rem", fontSize: "0.95rem", outline: "none", flex: 1, fontFamily: "'Poppins', sans-serif" }} />
-                    <span style={{ color: "#a07848", paddingRight: "0.8rem", fontSize: "0.9rem" }}>€</span>
+                    <span style={{ color: "#8a6238", paddingRight: "0.8rem", fontSize: "0.9rem" }}>€</span>
                   </div>
                   <div style={{ display: "flex", gap: "0.5rem" }}>
                     <button onClick={calculerEvent} style={{ flex: 1, background: "#faebd7", color: "#3d1a0a", border: "1.5px solid #f0d8b8", padding: "0.8rem", borderRadius: "10px", fontWeight: "bold", fontSize: "0.9rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Calculer</button>
@@ -9969,26 +10129,26 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ color: "#e8213a", fontSize: "0.72rem", fontWeight: "600" }}>COÛTS TOTAUX</div>
                       <div style={{ color: "#e8213a", fontSize: "1.6rem", fontWeight: "900" }}>{eventResultat.coutsFixes.toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</div>
                       <div style={{ margin: "0.5rem 0", borderTop: "1px solid #f0d8b8" }} />
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "600" }}>CA MINIMUM POUR ÊTRE RENTABLE</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "600" }}>CA MINIMUM POUR ÊTRE RENTABLE</div>
                       <div style={{ color: "#3d1a0a", fontSize: "2rem", fontWeight: "900" }}>{Math.ceil(eventResultat.seuilMin).toLocaleString("fr-BE")} €</div>
-                      <div style={{ color: "#a07848", fontSize: "0.7rem" }}>({(eventResultat.taux*100).toFixed(0)}% ingrédients · TVA 6% incluse)</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>({(eventResultat.taux*100).toFixed(0)}% ingrédients · TVA 6% incluse)</div>
                       {eventResultat.tva > 0 && (
-                        <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.3rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.3rem" }}>
                           TVA à reverser : <b style={{ color: "#e8213a" }}>−{Math.round(eventResultat.tva).toLocaleString("fr-BE")} €</b> (6/106 du CA)
                         </div>
                       )}
                       {eventResultat.profitRealise != null && (
                         <div style={{ marginTop: "0.8rem", background: eventResultat.profitRealise >= 0 ? "#f5fff8" : "#fff5f5", borderRadius: "10px", padding: "0.7rem", border: `1.5px solid ${eventResultat.profitRealise >= 0 ? "#4caf5044" : "#e8213a44"}` }}>
-                          <div style={{ color: "#a07848", fontSize: "0.7rem" }}>RÉSULTAT RÉEL (CA {eventResultat.ca.toLocaleString("fr-BE")} €)</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>RÉSULTAT RÉEL (CA {eventResultat.ca.toLocaleString("fr-BE")} €)</div>
                           <div style={{ color: eventResultat.profitRealise >= 0 ? "#4caf50" : "#e8213a", fontSize: "1.8rem", fontWeight: "900" }}>
                             {eventResultat.profitRealise >= 0 ? "+" : ""}{Math.round(eventResultat.profitRealise).toLocaleString("fr-BE")} €
                           </div>
-                          <div style={{ color: "#a07848", fontSize: "0.72rem" }}>{eventResultat.profitRealise >= 0 ? "Rentable" : "Non rentable"}</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>{eventResultat.profitRealise >= 0 ? "Rentable" : "Non rentable"}</div>
                         </div>
                       )}
                     </div>
                     <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.6rem" }}>PROJECTION</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.6rem" }}>PROJECTION</div>
                       {[1, 1.25, 1.5, 2].map((mult, i) => {
                         const ca = eventResultat.seuilMin * mult;
                         const profit = ca - ca*eventResultat.taux - eventResultat.coutsFixes - ca*(eventResultat.locPct||0) - ca*TVA_PART_TTC;
@@ -9996,9 +10156,9 @@ A travaillé sans être au planning — qui a été remplacé ?
                           <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.45rem 0.6rem", borderRadius: "8px", marginBottom: "0.3rem", background: i===0?"#faebd7":profit>0?"#f5fff8":"#fff5f5", border:`1px solid ${i===0?"#f0d8b8":profit>0?"#4caf5033":"#e8213a33"}` }}>
                             <div>
                               <div style={{ color: "#3d1a0a", fontSize: "0.85rem", fontWeight: "bold" }}>{Math.ceil(ca).toLocaleString("fr-BE")} € CA</div>
-                              <div style={{ color: "#a07848", fontSize: "0.67rem" }}>Ingr. : -{Math.ceil(ca*eventResultat.taux).toLocaleString("fr-BE")} €</div>
+                              <div style={{ color: "#8a6238", fontSize: "0.67rem" }}>Ingr. : -{Math.ceil(ca*eventResultat.taux).toLocaleString("fr-BE")} €</div>
                             </div>
-                            <div style={{ color: i===0?"#a07848":profit>0?"#4caf50":"#e8213a", fontSize: "1rem", fontWeight: "900" }}>
+                            <div style={{ color: i===0?"#8a6238":profit>0?"#4caf50":"#e8213a", fontSize: "1rem", fontWeight: "900" }}>
                               {i===0 ? "0 €" : (profit>0?"+":"")+Math.round(profit).toLocaleString("fr-BE")+" €"}
                             </div>
                           </div>
@@ -10016,8 +10176,8 @@ A travaillé sans être au planning — qui a été remplacé ?
         {financesView === "taches" && (
           <div style={{ padding: "0.8rem 1.1rem" }}>
             <button onClick={() => { setTodoLabel(""); setTodoDeadline(""); setTodoPoints("1"); setTodoRecurrente(false); setShowAddTodoTache(true); }} style={{ background: "#e8213a", color: "#fff", border: "none", padding: "0.7rem 1.2rem", borderRadius: "10px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.85rem", cursor: "pointer", marginBottom: "1rem", display: "flex", alignItems: "center", gap: "6px" }}><Plus size={14} /> Ajouter une tâche</button>
-            <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.5rem" }}>À FAIRE</div>
-            {todoTaches.filter(t => t.statut === "a_faire").length === 0 && (<div style={{ color: "#c8a878", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Aucune tâche en cours</div>)}
+            <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.5rem" }}>À FAIRE</div>
+            {todoTaches.filter(t => t.statut === "a_faire").length === 0 && (<div style={{ color: "#94703f", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Aucune tâche en cours</div>)}
             {todoTaches.filter(t => t.statut === "a_faire").sort((a,b) => (a.deadline||"9999").localeCompare(b.deadline||"9999")).map(t => {
               const enRetard = t.deadline && t.deadline < new Date().toISOString().slice(0,10);
               return (
@@ -10026,7 +10186,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ flex: 1 }}>
                       <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "bold" }}>{t.label}</div>
                       <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.4rem", flexWrap: "wrap" }}>
-                        {t.deadline && <span style={{ background: enRetard ? "#fff0f0" : "#faebd7", color: enRetard ? "#e8213a" : "#a07848", fontSize: "0.72rem", borderRadius: "8px", padding: "0.2rem 0.5rem" }}>{enRetard ? "" : ""}{new Date(t.deadline + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}</span>}
+                        {t.deadline && <span style={{ background: enRetard ? "#fff0f0" : "#faebd7", color: enRetard ? "#e8213a" : "#8a6238", fontSize: "0.72rem", borderRadius: "8px", padding: "0.2rem 0.5rem" }}>{enRetard ? "" : ""}{new Date(t.deadline + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}</span>}
                         <span style={{ background: "#fff8e6", color: "#e8a623", fontSize: "0.72rem", borderRadius: "8px", padding: "0.2rem 0.5rem" }}>{t.points} pt{t.points > 1 ? "s" : ""}</span>
                         {t.recurrente && <span style={{ background: "#e6f0ff", color: "#6ab0ff", fontSize: "0.72rem", borderRadius: "8px", padding: "0.2rem 0.5rem" }}>{t.frequence}</span>}
                       </div>
@@ -10036,14 +10196,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
               );
             })}
-            <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", margin: "1rem 0 0.5rem" }}>HISTORIQUE</div>
-            {todoTaches.filter(t => t.statut === "fait").length === 0 && (<div style={{ color: "#c8a878", fontSize: "0.85rem", textAlign: "center", padding: "1rem" }}>Aucune tâche complétée</div>)}
+            <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", margin: "1rem 0 0.5rem" }}>HISTORIQUE</div>
+            {todoTaches.filter(t => t.statut === "fait").length === 0 && (<div style={{ color: "#94703f", fontSize: "0.85rem", textAlign: "center", padding: "1rem" }}>Aucune tâche complétée</div>)}
             {todoTaches.filter(t => t.statut === "fait").sort((a,b) => (b.completed_at||"").localeCompare(a.completed_at||"")).slice(0, 10).map(t => (
               <div key={t.id} style={{ background: "#f5fff8", border: "1.5px solid #4caf5033", borderRadius: "12px", padding: "0.8rem 1rem", marginBottom: "0.4rem" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div>
                     <div style={{ color: "#3d1a0a", fontSize: "0.9rem", fontWeight: "bold" }}>{t.label}</div>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.2rem" }}>{t.completed_by} · {t.completed_at ? new Date(t.completed_at).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) : ""}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.2rem" }}>{t.completed_by} · {t.completed_at ? new Date(t.completed_at).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) : ""}</div>
                   </div>
                   <span style={{ background: "#fff8e6", color: "#e8a623", fontSize: "0.78rem", borderRadius: "8px", padding: "0.2rem 0.5rem", fontWeight: "bold" }}>+{t.points} pt{t.points > 1 ? "s" : ""}</span>
                 </div>
@@ -10058,7 +10218,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "90vh", overflowY: "auto" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle tâche</div>
-                <button onClick={() => setShowAddTodoTache(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowAddTodoTache(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <input value={todoLabel} onChange={e => setTodoLabel(e.target.value)} placeholder="Titre de la tâche..." style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
               <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -10085,7 +10245,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "90vh", overflowY: "auto" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle dette</div>
-                <button onClick={() => setShowAddDette(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowAddDette(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <input value={newDetteNom} onChange={e => setNewDetteNom(e.target.value)} placeholder="Nom (ex: TVA Monab)" style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
               <input value={newDetteMontant} onChange={e => setNewDetteMontant(e.target.value.replace(",", "."))} placeholder="Montant total dû (€)" inputMode="decimal" type="text" style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
@@ -10114,7 +10274,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.2rem", width: "calc(100% - 2rem)", maxWidth: "420px", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "80vh", overflowY: "auto" }} onClick={e => e.stopPropagation()}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle charge fixe</div>
-                <button onClick={() => setShowAddCharge(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowAddCharge(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <input autoFocus value={newChargeNom} onChange={e => setNewChargeNom(e.target.value)} placeholder="Nom (ex: Loyer)" style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "1rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
               <input value={newChargeMontant} onChange={e => setNewChargeMontant(e.target.value.replace(",", "."))} placeholder="Montant mensuel (€)" inputMode="decimal" type="text" style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "1rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
@@ -10140,7 +10300,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "1rem" }}>
             <div style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.4rem", width: "100%", maxWidth: "380px", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
               <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Paiement partiel — {editingDette.nom}</div>
-              <div style={{ color: "#a07848", fontSize: "0.82rem" }}>Restant: <strong>{parseFloat(editingDette.montant_restant).toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</strong></div>
+              <div style={{ color: "#8a6238", fontSize: "0.82rem" }}>Restant: <strong>{parseFloat(editingDette.montant_restant).toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</strong></div>
               <input value={paiementPartiel} onChange={e => setPaiementPartiel(e.target.value.replace(",", "."))} placeholder="Montant payé (€)" inputMode="decimal" type="text"
                 style={{ background: "#faebd7", border: "1.5px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "1rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
               {(() => {
@@ -10149,7 +10309,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 const avant = Math.round(Number(editingDette.montant_restant) * 100) / 100;
                 const apres = Math.max(0, Math.round((avant - m) * 100) / 100);
                 return (
-                  <div style={{ color: apres < 0.005 ? "#1f6e42" : "#a07848", fontSize: "0.8rem", background: "#faebd7", borderRadius: "8px", padding: "0.5rem 0.7rem" }}>
+                  <div style={{ color: apres < 0.005 ? "#1f6e42" : "#8a6238", fontSize: "0.8rem", background: "#faebd7", borderRadius: "8px", padding: "0.5rem 0.7rem" }}>
                     Après ce paiement : <strong>{apres.toLocaleString("fr-BE", { minimumFractionDigits: 2 })} €</strong>
                     {apres < 0.005 && " — dette soldée"}
                     {m > avant + 0.005 && <div style={{ color: "#c98a17", marginTop: "0.2rem" }}>⚠ Montant supérieur au restant de {(m - avant).toFixed(2)} €</div>}
@@ -10157,7 +10317,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 );
               })()}
               <div style={{ display: "flex", gap: "0.6rem" }}>
-                <button onClick={() => setEditingDette(null)} style={{ flex: 1, background: "#faebd7", color: "#a07848", border: "1.5px solid #f0d8b8", padding: "0.8rem", borderRadius: "10px", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Annuler</button>
+                <button onClick={() => setEditingDette(null)} style={{ flex: 1, background: "#faebd7", color: "#8a6238", border: "1.5px solid #f0d8b8", padding: "0.8rem", borderRadius: "10px", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>Annuler</button>
                 <button onClick={() => handlePayerPartielDette(editingDette)} disabled={paiementEnCours} style={{ flex: 2, background: paiementEnCours ? "#c8a878" : "#e8213a", color: "#fff", border: "none", padding: "0.8rem", borderRadius: "10px", fontWeight: "bold", cursor: paiementEnCours ? "default" : "pointer", fontFamily: "'Poppins', sans-serif" }}>{paiementEnCours ? "..." : "Confirmer"}</button>
               </div>
             </div>
@@ -10170,7 +10330,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div onClick={e => e.stopPropagation()} style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.4rem", width: "90%", maxWidth: "380px", display: "flex", flexDirection: "column", gap: "0.7rem", marginBottom: "2rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Modifier la dette</div>
-                <button onClick={() => setEditDetteForm(null)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setEditDetteForm(null)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <input value={editDetteForm.nom} onChange={e => setEditDetteForm({ ...editDetteForm, nom: e.target.value })} placeholder="Nom"
                 style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
@@ -10186,12 +10346,12 @@ A travaillé sans être au planning — qui a été remplacé ?
               </select>
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <div style={{ flex: 1 }}>
-                  <label style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold" }}>MONTANT TOTAL</label>
+                  <label style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold" }}>MONTANT TOTAL</label>
                   <input value={editDetteForm.montant_initial} onChange={e => setEditDetteForm({ ...editDetteForm, montant_initial: e.target.value.replace(",", ".") })} inputMode="decimal"
                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold" }}>RESTANT</label>
+                  <label style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold" }}>RESTANT</label>
                   <input value={editDetteForm.montant_restant} onChange={e => setEditDetteForm({ ...editDetteForm, montant_restant: e.target.value.replace(",", ".") })} inputMode="decimal"
                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
                 </div>
@@ -10215,7 +10375,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div onClick={e => e.stopPropagation()} style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.4rem", width: "90%", maxWidth: "380px", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle période</div>
-                <button onClick={() => setShowAddPeriode(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowAddPeriode(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <input autoFocus value={newPeriodeNom} onChange={e => setNewPeriodeNom(e.target.value)} placeholder="Nom (ex: Vacances de Toussaint)"
                 style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
@@ -10231,12 +10391,12 @@ A travaillé sans être au planning — qui a été remplacé ?
               </select>
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <div style={{ flex: 1 }}>
-                  <label style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold" }}>DÉBUT</label>
+                  <label style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold" }}>DÉBUT</label>
                   <input type="date" value={newPeriodeDebut} onChange={e => setNewPeriodeDebut(e.target.value)}
                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem", borderRadius: "8px", fontSize: "0.9rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold" }}>FIN</label>
+                  <label style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold" }}>FIN</label>
                   <input type="date" value={newPeriodeFin} onChange={e => setNewPeriodeFin(e.target.value)}
                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem", borderRadius: "8px", fontSize: "0.9rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
                 </div>
@@ -10252,7 +10412,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div onClick={e => e.stopPropagation()} style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.4rem", width: "90%", maxWidth: "380px", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Modifier la charge</div>
-                <button onClick={() => setEditingCharge(null)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setEditingCharge(null)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <input value={editingCharge.nom} onChange={e => setEditingCharge({ ...editingCharge, nom: e.target.value })} placeholder="Nom"
                 style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", outline: "none", width: "100%", boxSizing: "border-box" as const, fontFamily: "'Poppins', sans-serif" }} />
@@ -10303,7 +10463,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           style={{ width: "168px", height: "auto", marginBottom: "1rem", flexShrink: 0, display: "block" }} />
       </picture>
       <h1 style={{ color: "#3d1a0a", fontSize: "1.4rem", fontWeight: "700", margin: "0 0 0.25rem", textAlign: "center" }}>SEKAI STOCK</h1>
-      <p style={{ color: "#c8a878", fontSize: "0.82rem", margin: "0 0 1.5rem", textAlign: "center" }}>{getTodayStr()}</p>
+      <p style={{ color: "#94703f", fontSize: "0.82rem", margin: "0 0 1.5rem", textAlign: "center" }}>{getTodayStr()}</p>
       <div style={{ width: "100%", maxWidth: "300px", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         <input value={loginPrenom} onChange={e => setLoginPrenom(e.target.value)} placeholder="Ton prénom..." autoFocus
           onKeyDown={e => e.key === "Enter" && handleLogin()} style={{ ...inputStyle, border: "2px solid #f5c842" }} />
@@ -10317,7 +10477,7 @@ A travaillé sans être au planning — qui a été remplacé ?
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
           <input type="checkbox" id="rememberMe" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)}
             style={{ width: "1.1rem", height: "1.1rem", accentColor: "#f5c842", cursor: "pointer" }} />
-          <label htmlFor="rememberMe" style={{ color: "#c8a878", fontSize: "0.85rem", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>Se souvenir de moi</label>
+          <label htmlFor="rememberMe" style={{ color: "#94703f", fontSize: "0.85rem", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>Se souvenir de moi</label>
         </div>
         {loginError && <p style={{ color: "#e57373", fontSize: "0.85rem", margin: 0, textAlign: "center" }}>{loginError}</p>}
         <button onClick={handleLogin} disabled={loginLoading} style={{ ...btnPrimary, opacity: loginLoading ? 0.7 : 1, marginTop: "0.5rem" }}>
@@ -10337,17 +10497,14 @@ A travaillé sans être au planning — qui a été remplacé ?
       <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
         {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
         {/* Header */}
-        <div style={{ background: "#e8213a", padding: "1rem 1.2rem", position: "sticky", top: 0, zIndex: 30 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.6rem" }}>
-            <h1 style={{ color: "#fff", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><Banknote size={18} /> Paie — Cherry Food</h1>
-            <button onClick={() => { loadFichesPaie(); loadUsers(); }} style={{ background: "rgba(255,255,255,0.15)", border: "none", color: "#fff", borderRadius: "8px", padding: "0.3rem 0.6rem", cursor: "pointer" }}><RefreshCw size={16} /></button>
-          </div>
-          <div style={{ display: "flex", gap: "0.4rem" }}>
+        <EnTete Icon={Banknote} titre="Paie" sous="Cherry Food" retour={() => allerA("menu")}
+          actions={<button onClick={() => { loadFichesPaie(); loadUsers(); }} aria-label="Actualiser" style={BTN_ENTETE}><RefreshCw size={16} /></button>}>
+          <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto" }}>
             {[{ id: "fiches", label: "Fiches", Icon: FileText }, { id: "employes", label: "Employés", Icon: Users }, { id: "comptable", label: "Comptable", Icon: TrendingUp }, { id: "cotisations", label: "Cotis.", Icon: PiggyBank }].map(t => (
-              <button key={t.id} onClick={() => setPaieView(t.id)} style={{ background: paieView === t.id ? "#f5c842" : "rgba(255,255,255,0.15)", color: paieView === t.id ? "#111" : "#fff", border: "none", borderRadius: "20px", padding: "0.4rem 0.8rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: 600, cursor: "pointer", flexShrink: 0, display: "flex", alignItems: "center", gap: "5px" }}><t.Icon size={13} /> {t.label}</button>
+              <button key={t.id} onClick={() => setPaieView(t.id)} style={pastille(paieView === t.id)}><t.Icon size={13} /> {t.label}</button>
             ))}
           </div>
-        </div>
+        </EnTete>
 
         <div style={{ padding: "0.9rem 1.1rem" }}>
 
@@ -10355,16 +10512,16 @@ A travaillé sans être au planning — qui a été remplacé ?
           {paieView === "fiches" && (
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.6rem", background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.5rem 0.75rem" }}>
-                <span style={{ color: "#a07848", fontSize: "0.78rem", whiteSpace: "nowrap" }}>Date du document</span>
+                <span style={{ color: "#8a6238", fontSize: "0.78rem", whiteSpace: "nowrap" }}>Date du document</span>
                 <input type="date" value={paieDocDate} onChange={e => setPaieDocDate(e.target.value)} style={{ background: "transparent", border: "none", color: "#e8213a", fontFamily: "'Poppins', sans-serif", fontSize: "0.82rem", fontWeight: "bold", outline: "none", flex: 1 }} />
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.78rem", fontWeight: "bold" }}>Fiches de paie générées</div>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", fontWeight: "bold" }}>Fiches de paie générées</div>
                 <button onClick={() => { setPaieEmployeId(""); setPaieHeures(""); const now = new Date(); const y = now.getFullYear(); const m = String(now.getMonth()+1).padStart(2,"0"); const firstDay = `${y}-${m}-01`; const lastDay = new Date(y, now.getMonth()+1, 0).toISOString().slice(0,10); setPaieDebut(firstDay); setPaieFin(lastDay); setPaiePeriode(`${y}-${m}`); setPaieNote(""); setShowNouvelleFiche(true); }}
                   style={{ background: "#e8213a", border: "none", color: "#fff", borderRadius: "8px", padding: "0.4rem 0.9rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.82rem", cursor: "pointer" }}>+ Nouvelle fiche</button>
               </div>
               {paieLoading && <div style={{ textAlign: "center", padding: "2rem", color: "#e8213a" }}>Chargement...</div>}
-              {!paieLoading && fichesPaie.length === 0 && <div style={{ textAlign: "center", padding: "2rem", color: "#c8a878", fontSize: "0.85rem" }}>Aucune fiche générée</div>}
+              {!paieLoading && fichesPaie.length === 0 && <div style={{ textAlign: "center", padding: "2rem", color: "#94703f", fontSize: "0.85rem" }}>Aucune fiche générée</div>}
               {fichesPaie.map(f => (
                 <div key={f.id} style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginBottom: "0.6rem" }}>
                   {editingFicheId === f.id ? (
@@ -10377,7 +10534,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <input value={editingFicheHeures} onChange={e => setEditingFicheHeures(e.target.value)} placeholder="Heures totales (ex: 76)" inputMode="decimal" style={inpS} />
                       <div style={{ display: "flex", gap: "0.5rem" }}>
                         <button onClick={() => handleUpdateFiche(f.id)} style={{ flex: 1, background: "#e8213a", color: "#fff", border: "none", padding: "0.8rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer" }}>Sauvegarder</button>
-                        <button onClick={() => setEditingFicheId(null)} style={{ background: "#faebd7", color: "#a07848", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
+                        <button onClick={() => setEditingFicheId(null)} style={{ background: "#faebd7", color: "#8a6238", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
                       </div>
                     </div>
                   ) : (
@@ -10385,26 +10542,26 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                         <div>
                           <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "bold" }}>{f.employe_nom}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.75rem", marginTop: "0.15rem" }}>
+                          <div style={{ color: "#8a6238", fontSize: "0.75rem", marginTop: "0.15rem" }}>
                             {f.type_contrat === "etudiant" ? "Étudiant" : f.type_contrat === "flexi" ? "Flexi" : "CDI"} · {f.periode} · {f.heures_total}h
                           </div>
-                          <div style={{ color: "#a07848", fontSize: "0.72rem" }}>
+                          <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>
                             {f.date_debut ? new Date(f.date_debut).toLocaleDateString("fr-BE") : ""} → {f.date_fin ? new Date(f.date_fin).toLocaleDateString("fr-BE") : ""}
                           </div>
                         </div>
                         <div style={{ textAlign: "right" }}>
                           <div style={{ color: "#e8213a", fontSize: "1.1rem", fontWeight: "bold" }}>{fmt(f.salaire_net)} €</div>
-                          <div style={{ color: "#a07848", fontSize: "0.7rem" }}>net</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>net</div>
                         </div>
                       </div>
                       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
-                        <span style={{ background: "#faebd7", color: "#a07848", borderRadius: "6px", padding: "0.2rem 0.5rem", fontSize: "0.72rem" }}>Brut: {fmt(f.salaire_brut)}€</span>
+                        <span style={{ background: "#faebd7", color: "#8a6238", borderRadius: "6px", padding: "0.2rem 0.5rem", fontSize: "0.72rem" }}>Brut: {fmt(f.salaire_brut)}€</span>
                         <span style={{ background: "#fff0f0", color: "#e8213a", borderRadius: "6px", padding: "0.2rem 0.5rem", fontSize: "0.72rem" }}>Cotis.: -{fmt(f.cotisation_onss)}€</span>
                         <span style={{ background: "#f0fff4", color: "#4caf50", borderRadius: "6px", padding: "0.2rem 0.5rem", fontSize: "0.72rem" }}>Coût emp.: {fmt(f.cout_employeur)}€</span>
                       </div>
                       <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.6rem" }}>
                         <button onClick={() => setPdfModal(genererPDFFiche(f, allUsers.find(u => u.id === f.employe_id), paieDocDate))} style={{ flex: 1, background: "#e8213a", color: "#fff", border: "none", padding: "0.5rem", borderRadius: "8px", fontSize: "0.8rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer" }}>Voir fiche</button>
-                        <button onClick={() => { setEditingFicheId(f.id); setEditingFicheHeures(String(f.heures_total)); setEditingFicheDebut(f.date_debut || ""); setEditingFicheFin(f.date_fin || ""); }} style={{ background: "#faebd7", border: "none", color: "#a07848", borderRadius: "8px", padding: "0.5rem 0.7rem", cursor: "pointer", fontSize: "0.85rem" }}></button>
+                        <button onClick={() => { setEditingFicheId(f.id); setEditingFicheHeures(String(f.heures_total)); setEditingFicheDebut(f.date_debut || ""); setEditingFicheFin(f.date_fin || ""); }} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "8px", padding: "0.5rem 0.7rem", cursor: "pointer", fontSize: "0.85rem" }}></button>
                         <button onClick={() => handleDeleteFiche(f.id)} style={{ background: "#fff5f5", border: "none", color: "#e57373", borderRadius: "8px", padding: "0.5rem 0.7rem", cursor: "pointer" }}><Trash2 size={15} /></button>
                       </div>
                     </div>
@@ -10417,7 +10574,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           {/* ── VUE EMPLOYÉS (profils paie) ── */}
           {paieView === "employes" && (
             <div>
-              <div style={{ color: "#a07848", fontSize: "0.78rem", fontWeight: "bold", marginBottom: "0.75rem" }}>Profils paie des employés</div>
+              <div style={{ color: "#8a6238", fontSize: "0.78rem", fontWeight: "bold", marginBottom: "0.75rem" }}>Profils paie des employés</div>
               {allUsers.filter(u => u.role === "employe" || u.role === "admin").map(u => (
                 <div key={u.id} style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginBottom: "0.6rem" }}>
                   {editingPaieUser?.id === u.id ? (
@@ -10432,7 +10589,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                         <input value={editingPaieUser.age_employe || ""} onChange={e => setEditingPaieUser(p => ({ ...p, age_employe: e.target.value }))} placeholder="Âge (ex: 19)" inputMode="numeric" style={{ ...inpS, flex: 1 }} />
                         <input value={editingPaieUser.anciennete_ans || ""} onChange={e => setEditingPaieUser(p => ({ ...p, anciennete_ans: e.target.value }))} placeholder="Ancienneté (années)" inputMode="numeric" style={{ ...inpS, flex: 1 }} />
                       </div>
-                      <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "-0.2rem" }}>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "-0.2rem" }}>
                         Taux CP302 auto: {fmt(getTauxCP302(parseInt(editingPaieUser.anciennete_ans || "0") || 0))}€/h · Facteur âge: {getFacteurAge(parseInt(editingPaieUser.age_employe || "18") || 18, editingPaieUser.type_contrat || "etudiant") * 100}%
                         → Taux effectif: {fmt(getTauxCP302(parseInt(editingPaieUser.anciennete_ans || "0") || 0) * getFacteurAge(parseInt(editingPaieUser.age_employe || "18") || 18, editingPaieUser.type_contrat || "etudiant"))}€/h
                       </div>
@@ -10449,7 +10606,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <textarea value={editingPaieUser.adresse_employe || ""} onChange={e => setEditingPaieUser(p => ({ ...p, adresse_employe: e.target.value }))} placeholder={"Adresse (Rue...\nCode postal Ville)"} rows={2} style={{ ...inpS, resize: "none" }} />
                       <div style={{ display: "flex", gap: "0.5rem" }}>
                         <button onClick={handleSavePaieUser} style={{ flex: 1, background: "#e8213a", color: "#fff", border: "none", padding: "0.8rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer" }}>Sauvegarder</button>
-                        <button onClick={() => setEditingPaieUser(null)} style={{ background: "#faebd7", color: "#a07848", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
+                        <button onClick={() => setEditingPaieUser(null)} style={{ background: "#faebd7", color: "#8a6238", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
                       </div>
                       <button onClick={async () => { const snap = editingPaieUser; await handleSavePaieUser(); await handleGenererContratEmploye(snap); }} style={{ background: "#3d1a0a", color: "#fff", border: "none", padding: "0.8rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer" }}>Sauvegarder + générer le contrat</button>
                     </div>
@@ -10457,12 +10614,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                       <div>
                         <div style={{ color: "#3d1a0a", fontWeight: "bold", fontSize: "0.95rem" }}>{u.prenom}</div>
-                        <div style={{ color: "#a07848", fontSize: "0.75rem", marginTop: "0.2rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.75rem", marginTop: "0.2rem" }}>
                           {u.type_contrat === "flexi" ? "Flexi" : u.type_contrat === "cdi" ? "CDI" : "Étudiant"}
                           {u.age_employe ? ` · ${u.age_employe} ans` : ""}
                           {u.anciennete_ans ? ` · Anc. ${u.anciennete_ans}a` : ""}
                         </div>
-                        <div style={{ color: "#a07848", fontSize: "0.72rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>
                           Taux: {fmt(u.salaire_horaire || getTauxCP302(u.anciennete_ans || 0) * getFacteurAge(u.age_employe, u.type_contrat || "etudiant"))}€/h
                           {u.iban ? ` · ${u.iban.slice(0, 12)}...` : " · Pas d'IBAN"}
                         </div>
@@ -10511,18 +10668,18 @@ A travaillé sans être au planning — qui a été remplacé ?
               <div>
                 {/* Sélecteur période */}
                 <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.75rem", alignItems: "center" }}>
-                  <button onClick={() => setCotisPeriodeType("mois")} style={{ flex: 1, background: cotisPeriodeType === "mois" ? "#e8213a" : "#fff8f0", color: cotisPeriodeType === "mois" ? "#fff" : "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.5rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.82rem", cursor: "pointer" }}>Par mois</button>
-                  <button onClick={() => setCotisPeriodeType("trimestre")} style={{ flex: 1, background: cotisPeriodeType === "trimestre" ? "#e8213a" : "#fff8f0", color: cotisPeriodeType === "trimestre" ? "#fff" : "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.5rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.82rem", cursor: "pointer" }}>Par trimestre</button>
+                  <button onClick={() => setCotisPeriodeType("mois")} style={{ flex: 1, background: cotisPeriodeType === "mois" ? "#e8213a" : "#fff8f0", color: cotisPeriodeType === "mois" ? "#fff" : "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.5rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.82rem", cursor: "pointer" }}>Par mois</button>
+                  <button onClick={() => setCotisPeriodeType("trimestre")} style={{ flex: 1, background: cotisPeriodeType === "trimestre" ? "#e8213a" : "#fff8f0", color: cotisPeriodeType === "trimestre" ? "#fff" : "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.5rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.82rem", cursor: "pointer" }}>Par trimestre</button>
                   <input type="month" value={cotisMois} onChange={e => setCotisMois(e.target.value)}
                     style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.5rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif", outline: "none" }} />
                 </div>
 
-                <div style={{ color: "#a07848", fontSize: "0.78rem", fontWeight: "bold", marginBottom: "0.5rem" }}>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", fontWeight: "bold", marginBottom: "0.5rem" }}>
                   Période : <span style={{ color: "#e8213a" }}>{periodeLabel}</span> · {fichesFiltered.length} fiche{fichesFiltered.length > 1 ? "s" : ""}
                 </div>
 
                 {fichesFiltered.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "2rem", color: "#c8a878", fontSize: "0.85rem" }}>Aucune fiche pour cette période</div>
+                  <div style={{ textAlign: "center", padding: "2rem", color: "#94703f", fontSize: "0.85rem" }}>Aucune fiche pour cette période</div>
                 ) : (<>
                   {/* Bloc ONSS à verser */}
                   <div style={{ background: "#fff0f0", border: "1.5px solid #f5c8c8", borderRadius: "12px", padding: "1rem", marginBottom: "0.6rem" }}>
@@ -10558,11 +10715,11 @@ A travaillé sans être au planning — qui a été remplacé ?
 
                   {/* Récap par type */}
                   <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginBottom: "0.6rem" }}>
-                    <div style={{ color: "#a07848", fontWeight: "bold", fontSize: "0.88rem", marginBottom: "0.6rem" }}>Détail par type de contrat</div>
+                    <div style={{ color: "#8a6238", fontWeight: "bold", fontSize: "0.88rem", marginBottom: "0.6rem" }}>Détail par type de contrat</div>
                     {etudFiches.length > 0 && (
                       <div style={{ marginBottom: "0.4rem" }}>
                         <div style={{ color: "#3d1a0a", fontSize: "0.8rem", fontWeight: "bold" }}>Étudiants ({etudFiches.length})</div>
-                        <div style={{ color: "#a07848", fontSize: "0.75rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.75rem" }}>
                           Cotis. solidarité (2,71%): {fmt(etudFiches.reduce((s,f) => s + Number(f.cotisation_onss||0), 0))} €
                           · Charges patron (5,42%): {fmt(etudFiches.reduce((s,f) => s + Number(f.cout_employeur||0) - Number(f.salaire_brut||0), 0))} €
                         </div>
@@ -10571,7 +10728,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     {flexiFiches.length > 0 && (
                       <div style={{ marginBottom: "0.4rem" }}>
                         <div style={{ color: "#3d1a0a", fontSize: "0.8rem", fontWeight: "bold" }}>Flexi ({flexiFiches.length})</div>
-                        <div style={{ color: "#a07848", fontSize: "0.75rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.75rem" }}>
                           Charges patron (28%): {fmt(flexiFiches.reduce((s,f) => s + Number(f.cout_employeur||0) - Number(f.salaire_brut||0), 0))} €
                         </div>
                       </div>
@@ -10579,7 +10736,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     {cdiFiches.length > 0 && (
                       <div>
                         <div style={{ color: "#3d1a0a", fontSize: "0.8rem", fontWeight: "bold" }}>CDI ({cdiFiches.length})</div>
-                        <div style={{ color: "#a07848", fontSize: "0.75rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.75rem" }}>
                           ONSS ouvrier (13,07%): {fmt(cdiFiches.reduce((s,f) => s + Number(f.cotisation_onss||0), 0))} €
                           · Charges patron (25%): {fmt(cdiFiches.reduce((s,f) => s + Number(f.cout_employeur||0) - Number(f.salaire_brut||0), 0))} €
                         </div>
@@ -10589,7 +10746,7 @@ A travaillé sans être au planning — qui a été remplacé ?
 
                   {/* Coût total employeur */}
                   <div style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.75rem 1rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ color: "#a07848", fontSize: "0.85rem", fontWeight: "bold" }}>Coût total employeur</span>
+                    <span style={{ color: "#8a6238", fontSize: "0.85rem", fontWeight: "bold" }}>Coût total employeur</span>
                     <span style={{ color: "#3d1a0a", fontWeight: "bold", fontSize: "1rem" }}>{fmt(totalCoutEmp)} €</span>
                   </div>
                 </>)}
@@ -10601,25 +10758,25 @@ A travaillé sans être au planning — qui a été remplacé ?
           {paieView === "comptable" && (
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.78rem", fontWeight: "bold" }}>Document — Transmission bureau comptable</div>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", fontWeight: "bold" }}>Document — Transmission bureau comptable</div>
                 <input type="month" value={paieComptableMois} onChange={e => setPaieComptableMois(e.target.value)}
                   style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#e8213a", borderRadius: "8px", padding: "0.3rem 0.5rem", fontSize: "0.75rem", fontFamily: "'Poppins', sans-serif", outline: "none" }} />
               </div>
               {fichesMois.length === 0 ? (
-                <div style={{ textAlign: "center", padding: "2rem", color: "#c8a878", fontSize: "0.85rem" }}>Aucune fiche pour ce mois</div>
+                <div style={{ textAlign: "center", padding: "2rem", color: "#94703f", fontSize: "0.85rem" }}>Aucune fiche pour ce mois</div>
               ) : (
                 <>
                   <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", marginBottom: "0.75rem" }}>
-                    <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.6rem" }}>Récapitulatif {paieComptableMois}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", marginBottom: "0.6rem" }}>Récapitulatif {paieComptableMois}</div>
                     {fichesMois.map(f => (
                       <div key={f.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.4rem 0", borderBottom: "1px solid #f0d8b8" }}>
                         <div>
                           <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: "bold" }}>{f.employe_nom}</div>
-                          <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{f.heures_total}h · {f.type_contrat}</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>{f.heures_total}h · {f.type_contrat}</div>
                         </div>
                         <div style={{ textAlign: "right" }}>
                           <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.9rem" }}>net: {fmt(f.salaire_net)}€</div>
-                          <div style={{ color: "#a07848", fontSize: "0.7rem" }}>coût emp.: {fmt(f.cout_employeur)}€</div>
+                          <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>coût emp.: {fmt(f.cout_employeur)}€</div>
                         </div>
                       </div>
                     ))}
@@ -10628,8 +10785,8 @@ A travaillé sans être au planning — qui a été remplacé ?
                       <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "1rem" }}>{fmt(fichesMois.reduce((s, f) => s + Number(f.salaire_net || 0), 0))}€</div>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
-                      <div style={{ color: "#a07848", fontSize: "0.8rem" }}>Coût total employeur</div>
-                      <div style={{ color: "#a07848", fontWeight: "bold", fontSize: "0.88rem" }}>{fmt(fichesMois.reduce((s, f) => s + Number(f.cout_employeur || 0), 0))}€</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.8rem" }}>Coût total employeur</div>
+                      <div style={{ color: "#8a6238", fontWeight: "bold", fontSize: "0.88rem" }}>{fmt(fichesMois.reduce((s, f) => s + Number(f.cout_employeur || 0), 0))}€</div>
                     </div>
                   </div>
                   <button onClick={() => setPdfModal(genererPDFComptable(fichesMois, paieComptableMois, paieDocDate))} style={{ background: "#e8213a", color: "#fff", border: "none", padding: "0.9rem", borderRadius: "10px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.95rem", cursor: "pointer", width: "100%" }}>
@@ -10647,7 +10804,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "92vh", overflowY: "auto" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle fiche de paie</div>
-                <button onClick={() => setShowNouvelleFiche(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowNouvelleFiche(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <select value={paieEmployeId} onChange={e => { setPaieEmployeId(e.target.value); }} style={inpS}>
                 <option value="">— Sélectionner un employé —</option>
@@ -10665,17 +10822,17 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
               )}
               <input value={paieHeures} onChange={e => setPaieHeures(e.target.value)} placeholder="Heures prestées ce mois (ex: 76)" inputMode="decimal" style={inpS} />
-              <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold" }}>Période</div>
+              <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold" }}>Période</div>
               <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
                 <input type="month" value={paiePeriode} onChange={e => { setPaiePeriode(e.target.value); const [y,m] = e.target.value.split("-"); const last = new Date(parseInt(y), parseInt(m), 0).toISOString().slice(0,10); setPaieDebut(`${y}-${m}-01`); setPaieFin(last); }} style={{ ...inpS, flex: 1, color: "#e8213a" }} />
               </div>
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.2rem" }}>Date début</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.2rem" }}>Date début</div>
                   <input type="date" value={paieDebut} onChange={e => setPaieDebut(e.target.value)} style={inpS} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ color: "#a07848", fontSize: "0.72rem", marginBottom: "0.2rem" }}>Date fin</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.72rem", marginBottom: "0.2rem" }}>Date fin</div>
                   <input type="date" value={paieFin} onChange={e => setPaieFin(e.target.value)} style={inpS} />
                 </div>
               </div>
@@ -10698,7 +10855,7 @@ A travaillé sans être au planning — qui a été remplacé ?
     // Le filtre de la barre du bas masque l'onglet, mais il reste joignable si
     // `page` vaut encore "direct" quand on perd le rôle admin : on renvoie
     // alors sur le stock plutôt que de laisser l'écran s'afficher.
-    if (!isAdmin) { setPage("stock"); return null; }
+    if (!isAdmin) { setPage("accueil"); return null; }
     const eur = (n: number) => n.toLocaleString("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
     // Contrairement à `ventes` (heures locales stockées en UTC), le webhook EasyOrder
     // envoie de l'UTC réel : il faut donc bien convertir vers l'heure de Bruxelles.
@@ -10717,14 +10874,10 @@ A travaillé sans être au planning — qui a été remplacé ?
       <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "14rem" }}>
         {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: "1.5px solid #f5c8c8", whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600" }}>{toast.msg}</div>}
 
-        <div style={{ background: "#e8213a", padding: "1.2rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h1 style={{ color: "#fff", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><Radio size={19} /> Commandes en direct</h1>
-          <button onClick={loadDirect} disabled={directLoading} style={{ background: "rgba(255,255,255,0.15)", color: "#fff", border: "none", borderRadius: "8px", padding: "0.45rem 0.8rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.8rem", cursor: directLoading ? "default" : "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
-            <RefreshCw size={14} style={directLoading ? { animation: "spin 1s linear infinite" } : undefined} /> {directLoading ? "..." : "Actualiser"}
-          </button>
-        </div>
+        <EnTete Icon={Radio} titre="Commandes en direct" retour={() => allerA("accueil")}
+          actions={<button onClick={loadDirect} disabled={directLoading} aria-label="Actualiser" style={BTN_ENTETE}><RefreshCw size={16} style={directLoading ? { animation: "spin 1s linear infinite" } : undefined} /></button>} />
 
-        <div style={{ padding: "0.6rem 1rem 0", color: "#a07848", fontSize: "0.72rem" }}>
+        <div style={{ padding: "0.6rem 1rem 0", color: "#8a6238", fontSize: "0.72rem" }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
             <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: directLive ? "#2e7d32" : "#c8a878", display: "inline-block" }} />
             {directLive ? "En direct" : "Secours (toutes les 25 s)"}
@@ -10734,7 +10887,7 @@ A travaillé sans être au planning — qui a été remplacé ?
 
         <div style={{ padding: "0.8rem 1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
           {!directCmds.length && !directLoading && (
-            <div style={{ background: "#fff8f0", border: "1.5px dashed #f0d8b8", borderRadius: "14px", padding: "2rem 1rem", textAlign: "center", color: "#a07848", fontSize: "0.85rem" }}>
+            <div style={{ background: "#fff8f0", border: "1.5px dashed #f0d8b8", borderRadius: "14px", padding: "2rem 1rem", textAlign: "center", color: "#8a6238", fontSize: "0.85rem" }}>
               Aucune commande reçue pour l'instant.<br />
               <span style={{ fontSize: "0.75rem" }}>Elles apparaîtront ici dès qu'un client commande.</span>
             </div>
@@ -10747,7 +10900,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             return (
               <div key={"g" + c.id}>
               {nouveauJour && (
-                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", margin: "0.4rem 0 0.7rem", color: "#a07848", fontSize: "0.72rem", textTransform: "capitalize" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", margin: "0.4rem 0 0.7rem", color: "#8a6238", fontSize: "0.72rem", textTransform: "capitalize" }}>
                   <div style={{ flex: 1, height: "1px", background: "#f0d8b8" }} />
                   {new Date(c.cree_le || c.recu_le).toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Brussels" })}
                   <div style={{ flex: 1, height: "1px", background: "#f0d8b8" }} />
@@ -10757,16 +10910,23 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem" }}>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", minWidth: 0 }}>
                     <span style={{ fontWeight: "bold", fontSize: "1rem", color: "#e8213a" }}>#{c.reference || "?"}</span>
-                    <span style={{ fontSize: "0.75rem", color: "#a07848", whiteSpace: "nowrap" }}>{heure(c.cree_le || c.recu_le)}</span>
+                    <span style={{ fontSize: "0.75rem", color: "#8a6238", whiteSpace: "nowrap" }}>{heure(c.cree_le || c.recu_le)}</span>
                   </div>
                   <span style={{ fontWeight: "bold", fontSize: "1.05rem", whiteSpace: "nowrap" }}>{eur(parseFloat(c.total) || 0)}</span>
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", margin: "0.5rem 0 0.2rem" }}>
-                  {c.mode_livraison && <span style={{ background: "#fff8f0", border: "1px solid #f0d8b8", borderRadius: "20px", padding: "0.15rem 0.6rem", fontSize: "0.7rem", color: "#a07848" }}>{c.mode_livraison === "pickup" ? "À emporter" : c.mode_livraison === "delivery" ? "Livraison" : c.mode_livraison}</span>}
-                  {c.mode_paiement && <span style={{ background: "#fff8f0", border: "1px solid #f0d8b8", borderRadius: "20px", padding: "0.15rem 0.6rem", fontSize: "0.7rem", color: "#a07848" }}>{c.mode_paiement}</span>}
-                  <span style={{ background: c.paye ? "#f0fff4" : "#fff0f0", border: `1px solid ${c.paye ? "#a5d6a7" : "#f5c8c8"}`, borderRadius: "20px", padding: "0.15rem 0.6rem", fontSize: "0.7rem", color: c.paye ? "#2e7d32" : "#e8213a", fontWeight: "600" }}>{c.paye ? "Payé" : "Non payé"}</span>
-                  {c.client_nom && <span style={{ background: "#fff8f0", border: "1px solid #f0d8b8", borderRadius: "20px", padding: "0.15rem 0.6rem", fontSize: "0.7rem", color: "#a07848" }}>{c.client_nom}</span>}
+                  {/* Toutes les commandes passent par la borne et se paient au comptoir :
+                      « cash / Non payé / Kiosk » sur chaque ligne n'apprend rien.
+                      On n'affiche que ce qui SORT de l'ordinaire. */}
+                  {([
+                    c.mode_livraison && [({ pickup: "À emporter", table: "Sur place", delivery: "Livraison" } as any)[c.mode_livraison] || c.mode_livraison, false],
+                    c.paye && ["Déjà payé", true],
+                    c.mode_paiement && c.mode_paiement !== "cash" && [c.mode_paiement, false],
+                    c.client_nom && c.client_nom.toLowerCase() !== "kiosk" && [c.client_nom, false],
+                  ].filter(Boolean) as [string, boolean][]).map(([txt, vert]) => (
+                    <span key={txt} style={{ background: vert ? "#f0fff4" : "#fff8f0", border: `1px solid ${vert ? "#a5d6a7" : "#f0d8b8"}`, borderRadius: "20px", padding: "0.15rem 0.6rem", fontSize: "0.72rem", color: vert ? "#2e7d32" : "#8a6238", fontWeight: 600 }}>{txt}</span>
+                  ))}
                 </div>
 
                 {lignes.length > 0 && (
@@ -10774,11 +10934,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                     {lignes.map(l => (
                       <div key={l.id} style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", fontSize: "0.82rem" }}>
                         <span style={{ minWidth: 0 }}>
-                          <span style={{ color: "#a07848", fontWeight: "600" }}>{Number(l.quantite) % 1 === 0 ? Number(l.quantite) : Number(l.quantite).toFixed(1)}×</span>{" "}
+                          <span style={{ color: "#8a6238", fontWeight: "600" }}>{Number(l.quantite) % 1 === 0 ? Number(l.quantite) : Number(l.quantite).toFixed(1)}×</span>{" "}
                           {l.produit_nom || "?"}
-                          {l.commentaire && <span style={{ color: "#a07848", fontStyle: "italic" }}> — {l.commentaire}</span>}
+                          {l.commentaire && <span style={{ color: "#8a6238", fontStyle: "italic" }}> — {l.commentaire}</span>}
                         </span>
-                        <span style={{ whiteSpace: "nowrap", color: "#a07848" }}>{eur((parseFloat(l.prix) || 0) * (parseFloat(l.quantite) || 1))}</span>
+                        <span style={{ whiteSpace: "nowrap", color: "#8a6238" }}>{eur((parseFloat(l.prix) || 0) * (parseFloat(l.quantite) || 1))}</span>
                       </div>
                     ))}
                   </div>
@@ -10795,31 +10955,31 @@ A travaillé sans être au planning — qui a été remplacé ?
         <div style={{ position: "fixed", left: 0, right: 0, bottom: "calc(3.4rem + env(safe-area-inset-bottom, 0px))", background: "#fff8f0", borderTop: "1.5px solid #f0d8b8", padding: "0.6rem 1rem", zIndex: 39 }}>
           <div style={{ display: "flex", gap: "0.7rem" }}>
             <div style={{ flex: 1, textAlign: "center" }}>
-              <div style={{ fontSize: "0.68rem", color: "#a07848", textTransform: "uppercase", letterSpacing: "0.02em" }}>Aujourd'hui · reçues</div>
+              <div style={{ fontSize: "0.68rem", color: "#8a6238", textTransform: "uppercase", letterSpacing: "0.02em" }}>Aujourd'hui · reçues</div>
               <div style={{ fontSize: "1.15rem", fontWeight: "bold" }}>{eur(directRecuCaJour)}</div>
-              <div style={{ fontSize: "0.65rem", color: "#a07848" }}>{directRecuCmdJour} commande{directRecuCmdJour > 1 ? "s" : ""}</div>
+              <div style={{ fontSize: "0.65rem", color: "#8a6238" }}>{directRecuCmdJour} commande{directRecuCmdJour > 1 ? "s" : ""}</div>
             </div>
             <div style={{ width: "1px", background: "#f0d8b8" }} />
             <div style={{ flex: 1, textAlign: "center" }}>
               <div style={{ fontSize: "0.68rem", color: "#e8213a", textTransform: "uppercase", letterSpacing: "0.02em", fontWeight: "600" }}>Aujourd'hui · bornes</div>
               <div style={{ fontSize: "1.15rem", fontWeight: "bold", color: "#e8213a" }}>{eur(directCaJour)}</div>
-              <div style={{ fontSize: "0.65rem", color: "#a07848" }}>{directCmdJour} commande{directCmdJour > 1 ? "s" : ""}</div>
+              <div style={{ fontSize: "0.65rem", color: "#8a6238" }}>{directCmdJour} commande{directCmdJour > 1 ? "s" : ""}</div>
             </div>
           </div>
 
           {/* Le détail du jour : ticket moyen et menus déjà vendus */}
           <div style={{ display: "flex", gap: "0.7rem", marginTop: "0.5rem", borderTop: "1px dashed #f0d8b8", paddingTop: "0.45rem" }}>
             <div style={{ flex: 1, textAlign: "center" }}>
-              <div style={{ fontSize: "0.63rem", color: "#a07848", textTransform: "uppercase" }}>Ticket moyen</div>
+              <div style={{ fontSize: "0.63rem", color: "#8a6238", textTransform: "uppercase" }}>Ticket moyen</div>
               <div style={{ fontSize: "0.95rem", fontWeight: "bold" }}>{directTicketJour !== null ? eur(directTicketJour) : "—"}</div>
-              <div style={{ fontSize: "0.6rem", color: "#a07848" }}>hors passages rapides</div>
+              <div style={{ fontSize: "0.6rem", color: "#8a6238" }}>hors passages rapides</div>
             </div>
             <div style={{ width: "1px", background: "#f0d8b8" }} />
             <div style={{ flex: 1, textAlign: "center" }}>
-              <div style={{ fontSize: "0.63rem", color: "#a07848", textTransform: "uppercase" }}>Menus vendus</div>
+              <div style={{ fontSize: "0.63rem", color: "#8a6238", textTransform: "uppercase" }}>Menus vendus</div>
               <div style={{ fontSize: "0.95rem", fontWeight: "bold" }}>
                 {directMenusJour}
-                {directPlatsJour > 0 && <span style={{ fontSize: "0.7rem", color: "#a07848", fontWeight: "normal" }}> · {Math.round(directMenusJour / directPlatsJour * 100)}/100</span>}
+                {directPlatsJour > 0 && <span style={{ fontSize: "0.7rem", color: "#8a6238", fontWeight: "normal" }}> · {Math.round(directMenusJour / directPlatsJour * 100)}/100</span>}
               </div>
             </div>
           </div>
@@ -10832,9 +10992,9 @@ A travaillé sans être au planning — qui a été remplacé ?
             if (!nc) return null;
             return (
               <div style={{ marginTop: "0.45rem", borderTop: "1px dashed #f0d8b8", paddingTop: "0.45rem", textAlign: "center" }}>
-                <span style={{ fontSize: "0.63rem", color: "#a07848", textTransform: "uppercase", letterSpacing: "0.02em" }}>Fin de journée estimée </span>
+                <span style={{ fontSize: "0.63rem", color: "#8a6238", textTransform: "uppercase", letterSpacing: "0.02em" }}>Fin de journée estimée </span>
                 <span style={{ fontSize: "1.05rem", fontWeight: "bold", color: "#7a5c2e" }}>~{Math.round(nc.estim / 5) * 5} €</span>
-                <div style={{ fontSize: "0.62rem", color: "#a07848", marginTop: "0.1rem" }}>
+                <div style={{ fontSize: "0.62rem", color: "#8a6238", marginTop: "0.1rem" }}>
                   entre {Math.round(nc.bas / 5) * 5} et {Math.round(nc.haut / 5) * 5} € · {Math.round(nc.part * 100)} % de la journée faite
                 </div>
               </div>
@@ -10851,13 +11011,11 @@ A travaillé sans être au planning — qui a été remplacé ?
   if (page === "profil") return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "5rem" }}>
       {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
-      <div style={{ background: "#e8213a", padding: "1.2rem", borderBottom: "none" }}>
-        <h1 style={{ color: "#ffffff", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><UserCircle size={19} /> Mon profil</h1>
-      </div>
+      <EnTete Icon={UserCircle} titre="Mon profil" retour={isAdmin ? () => allerA("menu") : undefined} />
       <div style={{ padding: "1.2rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         <div style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1.2rem" }}>
           <div style={{ color: "#e8213a", fontSize: "1.2rem", fontWeight: "bold" }}>{currentUser.prenom}</div>
-          <div style={{ color: "#a07848", fontSize: "0.8rem", marginTop: "0.25rem" }}>
+          <div style={{ color: "#8a6238", fontSize: "0.8rem", marginTop: "0.25rem" }}>
             {currentUser.role === "superadmin" ? "Super Admin" : currentUser.role === "admin" ? "Admin" : "Employé"}
           </div>
         </div>
@@ -10870,7 +11028,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               <FileText size={17} color={complet ? "#e8213a" : "#b45309"} />
               <span style={{ flex: 1 }}>
                 Ma fiche employé
-                <div style={{ fontSize: "0.76rem", color: complet ? "#a07848" : "#b45309", marginTop: "2px", fontWeight: complet ? 400 : 600 }}>
+                <div style={{ fontSize: "0.76rem", color: complet ? "#8a6238" : "#b45309", marginTop: "2px", fontWeight: complet ? 400 : 600 }}>
                   {complet ? "Complète ✓" : `${manquants.length} information${manquants.length > 1 ? "s" : ""} à compléter`}
                 </div>
               </span>
@@ -10879,7 +11037,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           return (
             <div style={{ background: "#fff", border: "1px solid #efe0c9", borderRadius: "14px", padding: "1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
               <div style={{ color: "#e8213a", fontSize: "0.9rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "6px" }}><FileText size={15} /> Ma fiche employé</div>
-              <div style={{ color: "#a07848", fontSize: "0.78rem", lineHeight: 1.45 }}>
+              <div style={{ color: "#8a6238", fontSize: "0.78rem", lineHeight: 1.45 }}>
                 Ces informations servent à établir ton contrat et tes fiches de paie. Elles ne sont visibles que par la gérance.
               </div>
               <input value={maFiche?.nom || ""} onChange={e => setMaFiche(p => ({ ...p, nom: e.target.value }))} placeholder="Nom de famille" style={inputStyle} />
@@ -10889,7 +11047,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 if (!String(maFiche?.date_naissance || "").trim()) return null;
                 return a == null
                   ? <div style={{ color: "#b45309", fontSize: "0.76rem" }}>Format attendu : JJ/MM/AAAA</div>
-                  : <div style={{ color: "#a07848", fontSize: "0.76rem" }}>{a} ans{a < 18 ? " — contrat mineur, signature d'un parent requise" : ""}</div>;
+                  : <div style={{ color: "#8a6238", fontSize: "0.76rem" }}>{a} ans{a < 18 ? " — contrat mineur, signature d'un parent requise" : ""}</div>;
               })()}
               <textarea value={maFiche?.adresse_employe || ""} onChange={e => setMaFiche(p => ({ ...p, adresse_employe: e.target.value }))} placeholder={"Adresse\nRue et numéro\nCode postal Ville"} rows={3} style={{ ...inputStyle, resize: "none" }} />
               <input value={maFiche?.nrn || ""} onChange={e => setMaFiche(p => ({ ...p, nrn: e.target.value }))} placeholder="Numéro de registre national (au dos de la carte d'identité)" style={inputStyle} />
@@ -10900,7 +11058,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               </select>
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <button onClick={handleSaveMaFiche} disabled={maFicheSaving} style={{ ...btnPrimary, flex: 1, opacity: maFicheSaving ? 0.6 : 1 }}>{maFicheSaving ? "Enregistrement..." : "Enregistrer"}</button>
-                <button onClick={() => { setShowMaFiche(false); setMaFiche(null); }} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => { setShowMaFiche(false); setMaFiche(null); }} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
               </div>
             </div>
           );
@@ -10918,17 +11076,17 @@ A travaillé sans être au planning — qui a été remplacé ?
               </div>
 
               {estGerant ? (
-                <div style={{ color: "#a07848", fontSize: "0.78rem", lineHeight: 1.45 }}>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", lineHeight: 1.45 }}>
                   Ta signature est apposée automatiquement sur les contrats de l'équipe. Tu ne la déposes qu'une seule fois.
                   {signe && <> Déposée le {new Date(currentUser.signature_le).toLocaleDateString("fr-BE")}.</>}
                 </div>
               ) : signe ? (
                 <div style={{ color: "#2e7d32", fontSize: "0.82rem", lineHeight: 1.5 }}>
                   ✓ Lu et accepté le {new Date(currentUser.signature_le).toLocaleDateString("fr-BE")}<br />
-                  <span style={{ color: "#a07848" }}>Contrat d'un an, du {per.debutFr} au {per.finFr}.</span>
+                  <span style={{ color: "#8a6238" }}>Contrat d'un an, du {per.debutFr} au {per.finFr}.</span>
                 </div>
               ) : (
-                <div style={{ color: "#a07848", fontSize: "0.78rem", lineHeight: 1.45 }}>
+                <div style={{ color: "#8a6238", fontSize: "0.78rem", lineHeight: 1.45 }}>
                   Ton contrat d'occupation d'étudiant est prêt. Lis-le, signe dans le cadre, et il sera enregistré dans tes documents. Durée : un an.
                 </div>
               )}
@@ -10954,7 +11112,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </div>
               ) : (
                 <>
-                  <div style={{ color: "#a07848", fontSize: "0.78rem" }}>Signe avec ton doigt dans le cadre :</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.78rem" }}>Signe avec ton doigt dans le cadre :</div>
                   <PavSignature onChange={setSigTrace} />
                   <div style={{ display: "flex", gap: "0.5rem" }}>
                     <button onClick={estGerant ? async () => {
@@ -10973,9 +11131,9 @@ A travaillé sans être au planning — qui a été remplacé ?
                       style={{ ...btnPrimary, flex: 1, opacity: (sigSaving || !sigTrace) ? 0.5 : 1 }}>
                       {sigSaving ? "Enregistrement..." : estGerant ? "Enregistrer ma signature" : "Je confirme avoir lu ce contrat"}
                     </button>
-                    <button onClick={() => { setShowSignature(false); setSigTrace(null); }} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+                    <button onClick={() => { setShowSignature(false); setSigTrace(null); }} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
                   </div>
-                  {!estGerant && <div style={{ color: "#c8a878", fontSize: "0.72rem", lineHeight: 1.4 }}>Tu déclares avoir lu et accepté le contrat. Ta confirmation et la date sont enregistrées. ⚠️ Ça ne remplace pas la signature à la main : imprime le contrat, signe-le et remets-le au plus tard ton premier jour de travail.</div>}
+                  {!estGerant && <div style={{ color: "#94703f", fontSize: "0.72rem", lineHeight: 1.4 }}>Tu déclares avoir lu et accepté le contrat. Ta confirmation et la date sont enregistrées. ⚠️ Ça ne remplace pas la signature à la main : imprime le contrat, signe-le et remets-le au plus tard ton premier jour de travail.</div>}
                 </>
               )}
             </div>
@@ -11003,18 +11161,18 @@ A travaillé sans être au planning — qui a été remplacé ?
             {pwdMsg && <p style={{ color: pwdMsg.startsWith("✅") ? "#5cb85c" : "#e57373", fontSize: "0.85rem", margin: 0 }}>{pwdMsg.replace(/^[^A-Za-zÀ-ÿ0-9]+/, "").trim()}</p>}
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <button onClick={handleChangePwd} style={{ ...btnPrimary, flex: 1 }}>Confirmer</button>
-              <button onClick={() => { setShowChangePwd(false); setOldPwd(""); setNewPwd(""); setNewPwd2(""); setPwdMsg(""); }} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+              <button onClick={() => { setShowChangePwd(false); setOldPwd(""); setNewPwd(""); setNewPwd2(""); setPwdMsg(""); }} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
             </div>
           </div>
         )}
         {isAdmin && (() => {
           const aTraiter = (allUsers || []).filter((u: any) => u.role !== "tablette" && (ficheManquants(u).length > 0 || !u.signature_png)).length;
           return (
-            <button onClick={() => { setPage("dossiers"); loadUsers(); }} style={{ background: aTraiter ? "#fffbe6" : "#fff", border: `1px solid ${aTraiter ? "#fde68a" : "#efe0c9"}`, color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
+            <button onClick={() => allerA("dossiers")} style={{ background: aTraiter ? "#fffbe6" : "#fff", border: `1px solid ${aTraiter ? "#fde68a" : "#efe0c9"}`, color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
               <ListChecks size={17} color={aTraiter ? "#b45309" : "#e8213a"} />
               <span style={{ flex: 1 }}>
                 Dossiers du personnel
-                <div style={{ fontSize: "0.76rem", color: aTraiter ? "#b45309" : "#a07848", marginTop: "2px", fontWeight: aTraiter ? 600 : 400 }}>
+                <div style={{ fontSize: "0.76rem", color: aTraiter ? "#b45309" : "#8a6238", marginTop: "2px", fontWeight: aTraiter ? 600 : 400 }}>
                   {allUsers.length === 0 ? "Chargement..." : aTraiter === 0 ? "Tout est complet ✓" : `${aTraiter} dossier${aTraiter > 1 ? "s" : ""} à compléter`}
                 </div>
               </span>
@@ -11022,7 +11180,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           );
         })()}
         {isAdmin && (
-          <button onClick={() => { setPage("comptes"); loadUsers(); }} style={{ background: "#fff", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
+          <button onClick={() => allerA("comptes")} style={{ background: "#fff", border: "1px solid #efe0c9", color: "#3d1a0a", borderRadius: "14px", padding: "1rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.95rem", cursor: "pointer", textAlign: "left", display: "flex", alignItems: "center", gap: "9px" }}>
             <Users size={17} color="#e8213a" /> Gestion des comptes
           </button>
         )}
@@ -11040,10 +11198,10 @@ A travaillé sans être au planning — qui a été remplacé ?
               <Plus size={13} /> Ajouter
             </button>
           </div>
-          {documentsLoading && <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "0.8rem" }}>Chargement...</div>}
+          {documentsLoading && <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center", padding: "0.8rem" }}>Chargement...</div>}
           {(() => {
             const mesDocs = isAdmin ? documents : documents.filter(d => d.employe_nom === currentUser.prenom);
-            if (!documentsLoading && mesDocs.length === 0) return <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "0.8rem" }}>Aucun document</div>;
+            if (!documentsLoading && mesDocs.length === 0) return <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center", padding: "0.8rem" }}>Aucun document</div>;
 
             // 🔴 UN SEUL CONTRAT PAR PERSONNE À L'ÉCRAN — celui qui court.
             // La liste portait jusqu'à trois contrats pour la même personne (les
@@ -11067,11 +11225,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <FileText size={20} color={ancien ? "#c8a878" : "#e8213a"} />
                   <div>
                     <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: "600" }}>{isAdmin && estContrat(d) ? `Contrat — ${d.employe_nom}` : d.titre}</div>
-                    <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{!isAdmin && estContrat(d) ? "" : (isAdmin && !estContrat(d) ? `${d.employe_nom} · ` : "")}{dateFr(d)}{d.taille ? " · " + Math.round(d.taille/1024) + " Ko" : ""}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>{!isAdmin && estContrat(d) ? "" : (isAdmin && !estContrat(d) ? `${d.employe_nom} · ` : "")}{dateFr(d)}{d.taille ? " · " + Math.round(d.taille/1024) + " Ko" : ""}</div>
                   </div>
                 </button>
                 {isAdmin && (
-                  <button onClick={() => handleDeleteDocument(d.id)} style={{ background: "none", color: "#c8a878", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
+                  <button onClick={() => handleDeleteDocument(d.id)} style={{ background: "none", color: "#94703f", border: "none", cursor: "pointer" }}><Trash2 size={15} /></button>
                 )}
               </div>
             );
@@ -11083,12 +11241,12 @@ A travaillé sans être au planning — qui a été remplacé ?
                 {anciens.length > 0 && (
                   <>
                     <button onClick={() => setShowAnciensContrats(v => !v)}
-                      style={{ width: "100%", marginTop: "0.6rem", background: "none", border: "1px dashed #f0d8b8", borderRadius: "8px", color: "#a07848", fontSize: "0.76rem", padding: "0.5rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>
+                      style={{ width: "100%", marginTop: "0.6rem", background: "none", border: "1px dashed #f0d8b8", borderRadius: "8px", color: "#8a6238", fontSize: "0.76rem", padding: "0.5rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>
                       {showAnciensContrats ? "Masquer" : "Afficher"} les anciens contrats ({anciens.length})
                     </button>
                     {showAnciensContrats && (
                       <>
-                        <div style={{ color: "#c8a878", fontSize: "0.7rem", padding: "0.5rem 0 0" }}>
+                        <div style={{ color: "#94703f", fontSize: "0.7rem", padding: "0.5rem 0 0" }}>
                           Remplacés par un contrat plus récent. Conservés : un contrat de travail se garde 5 ans après la fin de la relation.
                         </div>
                         {anciens.map(d => ligne(d, true))}
@@ -11106,14 +11264,14 @@ A travaillé sans être au planning — qui a été remplacé ?
             if (mesFiches.length === 0) return null;
             return (
               <>
-                <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginTop: "0.9rem", marginBottom: "0.2rem", borderTop: "1.5px dashed #f0d8b8", paddingTop: "0.7rem" }}>FICHES DE SALAIRE</div>
+                <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginTop: "0.9rem", marginBottom: "0.2rem", borderTop: "1.5px dashed #f0d8b8", paddingTop: "0.7rem" }}>FICHES DE SALAIRE</div>
                 {mesFiches.map((f: any) => (
                   <div key={f.id} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.6rem 0", borderTop: "1px solid #f0d8b8" }}>
                     <button onClick={() => setPdfModal(genererPDFFiche(f, isAdmin ? allUsers.find((u: any) => u.id === f.employe_id) : currentUser, paieDocDate))} style={{ flex: 1, background: "none", border: "none", textAlign: "left", cursor: "pointer", display: "flex", alignItems: "center", gap: "0.6rem", padding: 0, fontFamily: "'Poppins', sans-serif" }}>
                       <FileText size={20} color="#4caf50" />
                       <div>
                         <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: "600" }}>Fiche de paie {f.periode || ""}</div>
-                        <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{isAdmin && <span>{f.employe_nom} · </span>}{f.heures_total}h · Net {fmt(f.salaire_net)} €</div>
+                        <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>{isAdmin && <span>{f.employe_nom} · </span>}{f.heures_total}h · Net {fmt(f.salaire_net)} €</div>
                       </div>
                     </button>
                   </div>
@@ -11129,7 +11287,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div onClick={e => e.stopPropagation()} style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.4rem", width: "90%", maxWidth: "380px", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Ajouter un document</div>
-                <button onClick={() => setShowDocUpload(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowDocUpload(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               {isAdmin && (
                 <select value={docUploadEmploye} onChange={e => setDocUploadEmploye(e.target.value)} style={inputStyle}>
@@ -11142,7 +11300,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 {docUploading ? "Envoi..." : "Choisir un PDF"}
                 <input type="file" accept="application/pdf" disabled={docUploading} onChange={e => { const f = e.target.files?.[0]; if (f) handleUploadDocument(f); }} style={{ display: "none" }} />
               </label>
-              <div style={{ color: "#a07848", fontSize: "0.7rem", textAlign: "center" }}>PDF · max 8 Mo</div>
+              <div style={{ color: "#8a6238", fontSize: "0.7rem", textAlign: "center" }}>PDF · max 8 Mo</div>
             </div>
           </div>
         )}
@@ -11150,7 +11308,7 @@ A travaillé sans être au planning — qui a été remplacé ?
       {/* Version installée : sert à vérifier qu'un téléphone tourne bien sur le
           dernier build. La PWA garde une copie en cache et peut rester en
           retard plusieurs heures. */}
-      <div style={{ textAlign: "center", color: "#c8a878", fontSize: "0.66rem", padding: "1rem 1rem 0" }}>
+      <div style={{ textAlign: "center", color: "#94703f", fontSize: "0.66rem", padding: "1rem 1rem 0" }}>
         Version {__BUILD_ID__}
       </div>
       <BottomNav />
@@ -11170,20 +11328,17 @@ A travaillé sans être au planning — qui a été remplacé ?
     return (
       <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "5rem" }}>
         {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
-        <div style={{ background: "#e8213a", padding: "1.2rem", display: "flex", alignItems: "center", gap: "10px" }}>
-          <button onClick={() => setPage("profil")} style={{ background: "none", border: "none", cursor: "pointer", padding: 0, display: "flex" }}><ArrowLeft size={19} color="#fff" /></button>
-          <h1 style={{ color: "#ffffff", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><ListChecks size={19} /> Dossiers du personnel</h1>
-        </div>
+        <EnTete Icon={ListChecks} titre="Dossiers du personnel" retour={() => allerA("menu")} />
 
         <div style={{ padding: "1.2rem", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
           <div style={{ display: "flex", gap: "0.6rem" }}>
             <div style={{ flex: 1, background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.8rem", textAlign: "center" }}>
               <div style={{ fontSize: "1.4rem", fontWeight: "bold", color: nbIncomplets ? "#b45309" : "#2e7d32" }}>{nbIncomplets}</div>
-              <div style={{ fontSize: "0.72rem", color: "#a07848" }}>fiche{nbIncomplets > 1 ? "s" : ""} incomplète{nbIncomplets > 1 ? "s" : ""}</div>
+              <div style={{ fontSize: "0.72rem", color: "#8a6238" }}>fiche{nbIncomplets > 1 ? "s" : ""} incomplète{nbIncomplets > 1 ? "s" : ""}</div>
             </div>
             <div style={{ flex: 1, background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.8rem", textAlign: "center" }}>
               <div style={{ fontSize: "1.4rem", fontWeight: "bold", color: nbNonSignes ? "#b45309" : "#2e7d32" }}>{nbNonSignes}</div>
-              <div style={{ fontSize: "0.72rem", color: "#a07848" }}>contrat{nbNonSignes > 1 ? "s" : ""} à signer</div>
+              <div style={{ fontSize: "0.72rem", color: "#8a6238" }}>contrat{nbNonSignes > 1 ? "s" : ""} à signer</div>
             </div>
           </div>
 
@@ -11193,7 +11348,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             </div>
           )}
 
-          {gens.length === 0 && <div style={{ color: "#c8a878", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Chargement...</div>}
+          {gens.length === 0 && <div style={{ color: "#94703f", fontSize: "0.85rem", textAlign: "center", padding: "1.5rem" }}>Chargement...</div>}
 
           {tries.map((u: any) => {
             const manq = ficheManquants(u);
@@ -11205,7 +11360,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: manq.length || !signe ? "0.5rem" : 0 }}>
                   <div style={{ flex: 1, fontWeight: "bold", color: "#3d1a0a", fontSize: "0.95rem" }}>
                     {u.prenom}{u.nom ? ` ${u.nom}` : ""}
-                    <span style={{ fontWeight: 400, color: "#a07848", fontSize: "0.75rem" }}> · {u.type_contrat === "flexi" ? "flexi" : u.type_contrat === "cdi" ? "CDI" : "étudiant"}</span>
+                    <span style={{ fontWeight: 400, color: "#8a6238", fontSize: "0.75rem" }}> · {u.type_contrat === "flexi" ? "flexi" : u.type_contrat === "cdi" ? "CDI" : "étudiant"}</span>
                   </div>
                   <div style={{ fontSize: "0.75rem", fontWeight: 600, color: ok ? "#2e7d32" : "#b45309" }}>{ok ? "✓ complet" : manq.length ? "fiche" : "à signer"}</div>
                 </div>
@@ -11235,10 +11390,11 @@ A travaillé sans être au planning — qui a été remplacé ?
             );
           })}
 
-          <div style={{ color: "#c8a878", fontSize: "0.74rem", lineHeight: 1.5, padding: "0 0.2rem" }}>
+          <div style={{ color: "#94703f", fontSize: "0.74rem", lineHeight: 1.5, padding: "0 0.2rem" }}>
             Chacun remplit sa fiche et signe depuis son propre compte, dans Profil. « Compléter à sa place » n'est là que pour dépanner.
           </div>
         </div>
+        <BottomNav />
       </div>
     );
   }
@@ -11246,10 +11402,8 @@ A travaillé sans être au planning — qui a été remplacé ?
   if (page === "comptes" && isAdmin) return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "5rem" }}>
       {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
-      <div style={{ background: "#e8213a", padding: "1.2rem", borderBottom: "none", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1 style={{ color: "#ffffff", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><Users size={19} /> Gestion des comptes</h1>
-        <button onClick={() => setShowNewUser(true)} style={{ background: "#e8213a", color: "#ffffff", border: "none", borderRadius: "8px", padding: "0.5rem 0.9rem", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.85rem", cursor: "pointer" }}><span style={{display:"flex",alignItems:"center",gap:"6px"}}><Plus size={14} /> Nouveau</span></button>
-      </div>
+      <EnTete Icon={Users} titre="Comptes" retour={() => allerA("menu")}
+        actions={<button onClick={() => setShowNewUser(true)} style={{ ...BTN_ENTETE, background: "#e8213a", borderColor: "#e8213a", color: "#fff" }}><Plus size={15} /> Nouveau</button>} />
       {showNewUser && (
         <div style={{ margin: "1rem", background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
           <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.9rem" }}>Nouveau compte</div>
@@ -11265,7 +11419,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             {RESTAURANTS.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
 
-          <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginTop: "0.3rem", borderTop: "1px dashed #f0d8b8", paddingTop: "0.6rem" }}>INFOS CONTRAT (pour générer la fiche)</div>
+          <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginTop: "0.3rem", borderTop: "1px dashed #f0d8b8", paddingTop: "0.6rem" }}>INFOS CONTRAT (pour générer la fiche)</div>
           <input value={newUserNom} onChange={e => setNewUserNom(e.target.value)} placeholder="Nom de famille" style={inputStyle} />
           <input value={newUserNaissance} onChange={e => setNewUserNaissance(e.target.value)} placeholder="Date de naissance (JJ/MM/AAAA)" style={inputStyle} />
           <input value={newUserAdresse} onChange={e => setNewUserAdresse(e.target.value)} placeholder="Adresse (rue, code postal ville)" style={inputStyle} />
@@ -11283,7 +11437,7 @@ A travaillé sans être au planning — qui a été remplacé ?
 
           <div style={{ display: "flex", gap: "0.5rem" }}>
             <button onClick={handleCreateUser} style={{ ...btnPrimary, flex: 1 }}>Créer</button>
-            <button onClick={() => setShowNewUser(false)} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+            <button onClick={() => setShowNewUser(false)} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
           </div>
         </div>
       )}
@@ -11304,14 +11458,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                 </select>
                 <div style={{ display: "flex", gap: "0.5rem" }}>
                   <button onClick={handleUpdateUser} style={{ ...btnPrimary, flex: 1 }}>Sauvegarder</button>
-                  <button onClick={() => setEditingUser(null)} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
+                  <button onClick={() => setEditingUser(null)} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.9rem 1rem", borderRadius: "10px", cursor: "pointer" }}><X size={16} /></button>
                 </div>
               </div>
             ) : (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ color: "#3d1a0a", fontSize: "0.95rem", fontWeight: "bold" }}>{u.prenom}</div>
-                  <div style={{ color: "#a07848", fontSize: "0.75rem", marginTop: "0.2rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.75rem", marginTop: "0.2rem" }}>
                     {u.role === "superadmin" ? "Super Admin" : u.role === "admin" ? "Admin" : "Employé"}
                     {u.restaurant_id && ` · ${RESTAURANTS.find(r => r.id === u.restaurant_id)?.name || u.restaurant_id}`}
                   </div>
@@ -11341,31 +11495,20 @@ A travaillé sans être au planning — qui a été remplacé ?
     return (
       <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
         {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
-        <div style={{ background: "#fff8f0", padding: "1rem 1.2rem", borderBottom: "1.5px solid #f0d8b8", position: "sticky", top: 0, zIndex: 30 }}>
-          <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto", WebkitOverflowScrolling: "touch", marginBottom: "0.5rem" }}>
-            {[{id:"week",label:"Semaine"},{id:"remplacements",label:"Remplacements"},{id:"events",label:"Events"},{id:"stats",label:"Stats"},{id:"suivi",label:"Suivi"},{id:"fermeture",label:"Fermeture"}].map(tab => (
-              <button key={tab.id} onClick={() => { if (tab.id === "fermeture") return; setPage("horaires"); setHoraireView(tab.id); if (tab.id === "suivi") loadAmendes(); }} style={{ background: tab.id === "fermeture" ? "#f5c842" : "#1e1e1e", color: tab.id === "fermeture" ? "#111" : "#555", border: "none", borderRadius: "8px", padding: "0.35rem 0.9rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: tab.id === "fermeture" ? "bold" : "normal", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }}>{tab.label}</button>
-            ))}
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-            <h1 style={{ color: "#e8213a", fontSize: "1.1rem", margin: 0, display: "flex", alignItems: "center", gap: "7px" }}><Lock size={18} /> Fermetures</h1>
-            <button onClick={() => { loadFermetureHistorique(); loadFermetureData(); }}
-              style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#a07848", borderRadius: "8px", padding: "0.3rem 0.6rem", fontSize: "0.8rem", cursor: "pointer" }}><RefreshCw size={16} /></button>
-          </div>
-          <div style={{ display: "flex", gap: "0.4rem" }}>
-            {[{id:"historique",label:"Historique"},{id:"gerer",label:"Gérer la checklist"}].map(tab => (
-              <button key={tab.id} onClick={() => setFermetureAdminView(tab.id)}
-                style={{ background: fermetureAdminView === tab.id ? "#f5c842" : "#1e1e1e", color: fermetureAdminView === tab.id ? "#111" : "#555", border: "none", borderRadius: "8px", padding: "0.35rem 0.9rem", fontSize: "0.78rem", fontFamily: "'Poppins', sans-serif", fontWeight: fermetureAdminView === tab.id ? "bold" : "normal", cursor: "pointer" }}>
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        <EnTete Icon={Calendar} titre="Horaires"
+          actions={<button onClick={() => { loadFermetureHistorique(); loadFermetureData(); }} aria-label="Actualiser" style={BTN_ENTETE}><RefreshCw size={16} /></button>}>
+          <div style={{ display: "flex", gap: "0.4rem", overflowX: "auto" }}>{ongletsHoraires("fermeture")}</div>
+        </EnTete>
+        <div style={{ display: "flex", gap: "0.4rem", padding: "0.8rem 1.1rem 0" }}>
+          {[{ id: "historique", label: "Historique" }, { id: "gerer", label: "Gérer la checklist" }].map(tab => (
+            <button key={tab.id} onClick={() => setFermetureAdminView(tab.id)} style={pastille(fermetureAdminView === tab.id)}>{tab.label}</button>
+          ))}
         </div>
         <div style={{ padding: "0.8rem 1.1rem" }}>
           {fermetureAdminView === "historique" && (
             <div>
               {fermeturesHistorique.length === 0 && (
-                <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucune fermeture sur les 30 derniers jours</div>
+                <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center", padding: "2rem" }}>Aucune fermeture sur les 30 derniers jours</div>
               )}
               {fermeturesHistorique.map((f: any) => {
                 const totalTaches = fermetureTaches.filter(t => !t.optionnelle).length;
@@ -11377,11 +11520,11 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
                         <div style={{ color: isComplete ? "#4caf50" : "#e8213a", fontSize: "0.95rem", fontWeight: "bold", display: "flex", alignItems: "center", gap: "6px" }}>{isComplete ? <CheckCircle size={15} /> : <Clock size={15} />} {new Date(f.date + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}</div>
-                        <div style={{ color: "#a07848", fontSize: "0.78rem", marginTop: "0.2rem" }}>{f.nom_personne}</div>
+                        <div style={{ color: "#8a6238", fontSize: "0.78rem", marginTop: "0.2rem" }}>{f.nom_personne}</div>
                       </div>
                       <div style={{ textAlign: "right" }}>
                         <div style={{ color: "#3d1a0a", fontSize: "0.85rem", fontWeight: "bold" }}>{validees} validation{validees > 1 ? "s" : ""}</div>
-                        {f.termine_at && <div style={{ color: "#a07848", fontSize: "0.72rem" }}>Fini à {new Date(f.termine_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</div>}
+                        {f.termine_at && <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>Fini à {new Date(f.termine_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</div>}
                       </div>
                     </div>
                     {selectedFermetureId === f.id && (
@@ -11391,14 +11534,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                           if (inSec.length === 0) return null;
                           return (
                             <div key={sec} style={{ marginBottom: "0.5rem" }}>
-                              <div style={{ color: "#a07848", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.25rem" }}>{sec}</div>
+                              <div style={{ color: "#8a6238", fontSize: "0.72rem", fontWeight: "bold", marginBottom: "0.25rem" }}>{sec}</div>
                               {inSec.map((v: any) => (
-                                <div key={v.id} style={{ color: "#3d1a0a", fontSize: "0.8rem", padding: "0.15rem 0" }}>{v.tache_label} <span style={{ color: "#c8a878", fontSize: "0.7rem" }}>· {new Date(v.valide_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</span></div>
+                                <div key={v.id} style={{ color: "#3d1a0a", fontSize: "0.8rem", padding: "0.15rem 0" }}>{v.tache_label} <span style={{ color: "#94703f", fontSize: "0.7rem" }}>· {new Date(v.valide_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</span></div>
                               ))}
                             </div>
                           );
                         })}
-                        <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.5rem" }}>Démarré à {new Date(f.demarre_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</div>
+                        <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.5rem" }}>Démarré à {new Date(f.demarre_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</div>
                       </div>
                     )}
                   </div>
@@ -11415,7 +11558,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 if (taches.length === 0) return null;
                 return (
                   <div key={sec} style={{ marginBottom: "1rem" }}>
-                    <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", textTransform: "uppercase", marginBottom: "0.4rem" }}>{sec}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", textTransform: "uppercase", marginBottom: "0.4rem" }}>{sec}</div>
                     {taches.map((t: any, idx: number) => (
                       <div key={t.id} style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "10px", padding: "0.8rem 1rem", marginBottom: "0.4rem", display: "flex", alignItems: "center", gap: "0.6rem" }}>
                         <div style={{ display: "flex", flexDirection: "column", gap: "0.1rem" }}>
@@ -11429,7 +11572,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                             <span style={{ color: "#3d1a0a", fontSize: "0.92rem", fontWeight: "bold" }}>{t.label}</span>
                             {t.optionnelle && <span style={{ background: "#e0e0e0", color: "#666", borderRadius: "8px", padding: "0.1rem 0.4rem", fontSize: "0.6rem", fontWeight: "bold" }}>OPTIONNELLE</span>}
                           </div>
-                          {t.description && <div style={{ color: "#a07848", fontSize: "0.72rem", marginTop: "0.2rem" }}>{t.description}</div>}
+                          {t.description && <div style={{ color: "#8a6238", fontSize: "0.72rem", marginTop: "0.2rem" }}>{t.description}</div>}
                         </div>
                         <div style={{ display: "flex", gap: "0.3rem" }}>
                           <button onClick={() => setEditingTache({ ...t })}
@@ -11450,7 +11593,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "90vh", overflowY: "auto" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Nouvelle tâche</div>
-                <button onClick={() => setShowAddTache(false)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setShowAddTache(false)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <select value={newTacheSection} onChange={e => setNewTacheSection(e.target.value)} style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%" }}>
                 {sectionsOrder.map(sec => <option key={sec} value={sec}>{sec}</option>)}
@@ -11472,7 +11615,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             <div style={{ background: "#fff8f0", borderRadius: "16px 16px 0 0", padding: "1.2rem", width: "100%", display: "flex", flexDirection: "column", gap: "0.7rem", maxHeight: "90vh", overflowY: "auto" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ color: "#e8213a", fontWeight: "bold", fontSize: "0.95rem" }}>Modifier la tâche</div>
-                <button onClick={() => setEditingTache(null)} style={{ background: "#2a2a2a", border: "none", color: "#c8a878", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
+                <button onClick={() => setEditingTache(null)} style={{ background: "#faebd7", border: "none", color: "#8a6238", borderRadius: "50%", width: "2rem", height: "2rem", cursor: "pointer" }}><X size={16} /></button>
               </div>
               <select value={editingTache.section} onChange={e => setEditingTache((prev: any) => ({ ...prev, section: e.target.value }))}
                 style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", width: "100%" }}>
@@ -11551,7 +11694,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           <div style={{ margin: "0.8rem 1.1rem 0", background: cestMoi ? "#fff5f5" : "#fff8f0", border: `2px solid ${cestMoi ? "#e8213a" : "#f0d8b8"}`, borderRadius: "12px", padding: "0.8rem 1rem" }}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "0.5rem" }}>
               <div>
-                <div style={{ color: "#a07848", fontSize: "0.68rem", fontWeight: "bold", letterSpacing: "0.02em" }}>COURSES DE LA SEMAINE</div>
+                <div style={{ color: "#8a6238", fontSize: "0.68rem", fontWeight: "bold", letterSpacing: "0.02em" }}>COURSES DE LA SEMAINE</div>
                 <div style={{ color: cestMoi ? "#e8213a" : "#3d1a0a", fontSize: "1.25rem", fontWeight: 900, marginTop: "0.1rem" }}>
                   🛒 {qui}{cestMoi && <span style={{ fontSize: "0.8rem", fontWeight: 700 }}> — c'est toi</span>}
                 </div>
@@ -11562,14 +11705,14 @@ A travaillé sans être au planning — qui a été remplacé ?
                 )}
               </div>
               <button onClick={() => setChoixRemplacant(v => !v)}
-                style={{ background: "#faebd7", color: "#a07848", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.74rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Poppins', sans-serif", flexShrink: 0 }}>
+                style={{ background: "#faebd7", color: "#8a6238", border: "1.5px solid #f0d8b8", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.74rem", fontWeight: 700, cursor: "pointer", fontFamily: "'Poppins', sans-serif", flexShrink: 0 }}>
                 {remplacant ? "Modifier" : "Remplacer"}
               </button>
             </div>
 
             {choixRemplacant && (
               <div style={{ marginTop: "0.6rem", borderTop: "1px solid #f0d8b8", paddingTop: "0.6rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.7rem", marginBottom: "0.4rem" }}>Qui fait les courses à la place, cette semaine ?</div>
+                <div style={{ color: "#8a6238", fontSize: "0.7rem", marginBottom: "0.4rem" }}>Qui fait les courses à la place, cette semaine ?</div>
                 <div style={{ display: "flex", flexWrap: "wrap" as const, gap: "0.35rem" }}>
                   {coursesOrdre.filter(p => p !== qui).map(p => (
                     <button key={p} onClick={() => definirRemplacant(sem, p)}
@@ -11587,14 +11730,268 @@ A travaillé sans être au planning — qui a été remplacé ?
               </div>
             )}
 
-            <div style={{ color: "#a07848", fontSize: "0.7rem", marginTop: "0.35rem" }}>
+            <div style={{ color: "#8a6238", fontSize: "0.7rem", marginTop: "0.35rem" }}>
               semaine prochaine : <b>{suivant}</b> · puis <b>{apres}</b>
             </div>
           </div>
         );
       })();
 
-  if (loading) return (
+  // ── ACCUEIL (admins) ───────────────────────────────────────
+  // La journée en un écran : ce qui rentre, ce qui est à noter, à payer, à
+  // commander, et qui travaille. Chaque carte mène à l'écran complet.
+  // 🔴 La comparaison sur un an se fait AUX BORNES SEULES : 2025 n'a aucun
+  // relevé du soir, un écart « tout compris » serait inventé.
+  if (page === "accueil" && isAdmin) {
+    const CARTE: React.CSSProperties = { background: "#fff", border: "1px solid #efe0c9", borderRadius: "16px", padding: "0.95rem 1rem", boxShadow: "0 1px 3px rgba(61,26,10,0.05)", width: "100%", boxSizing: "border-box", textAlign: "left", fontFamily: "'Poppins', sans-serif", color: "#3d1a0a" };
+    const Titre = ({ Icon, children, lien }: any) => (
+      <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#8a6238", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.45rem" }}>
+        <Icon size={15} color="#e8213a" /> <span style={{ flex: 1 }}>{children}</span>{lien && <ChevronRight size={16} />}
+      </div>
+    );
+    const eur = (n: number) => Math.round(n).toLocaleString("fr-BE") + " €";
+    const jourLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" });
+    const jourCourt = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" });
+    const plus = (n: number) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return isoLocal(d); };
+    const auj = plus(0);
+
+    // Cumul du mois jusqu'à hier
+    const f = fenetreCumul();
+    const hierIso = isoLocal(f.fin);
+    const somme = (o: Record<string, { ca: number; cmd: number }>, fin: string) =>
+      Object.entries(o).filter(([j]) => j <= fin).reduce((a, [, v]) => ({ ca: a.ca + v.ca, cmd: a.cmd + v.cmd }), { ca: 0, cmd: 0 });
+    const cumul = bornesMois ? somme(bornesMois.cette, hierIso) : null;
+    const cumulAvant = bornesMois ? somme(bornesMois.avant, isoLocal(f.finAvant)) : null;
+    const ecart = cumul && cumulAvant && cumulAvant.ca > 0 ? cumul.ca - cumulAvant.ca : null;
+
+    // Relevés du soir
+    const joursFenetre: string[] = [];
+    for (let d = new Date(f.debut); d <= f.fin; d.setDate(d.getDate() + 1)) joursFenetre.push(isoLocal(d));
+    const connus = Object.keys(caDeclare).length > 0;
+    const declares = joursFenetre.filter(j => caDeclare[j] != null);
+    const manquants = connus ? joursFenetre.filter(j => caDeclare[j] == null) : [];
+    const totalDeclare = declares.reduce((a, j) => a + caDeclare[j], 0);
+    const jourSaisi = caSoirDate || manquants[0] || auj;
+    const dejaLa = caDeclare[jourSaisi];
+    const montant = parseFloat(caSoirMontant.replace(/\s/g, "").replace(",", "."));
+    const bornesDuJour = jourSaisi === auj ? directCaJour : bornesMois?.cette[jourSaisi]?.ca;
+    const soirFait = caDeclare[auj] != null && !caSoirDate && !manquants.length;
+
+    // Paiements : retards et 7 jours à venir, sur le cycle en cours et le suivant
+    const c0 = debutCycle(new Date());
+    const c1 = new Date(c0.getFullYear(), c0.getMonth() + 1, 11);
+    const minuit = new Date(); minuit.setHours(0, 0, 0, 0);
+    const dans7 = new Date(minuit); dans7.setDate(dans7.getDate() + 7);
+    const aVenir = [c0, c1].flatMap(c => lignesDuCycle(c, dettes, rappels, charges)
+        .filter(l => l.date && l.date <= dans7 && !cochesAccueil.some(x => x.cle === l.cle && String(x.periode).slice(0, 10) === isoLocal(c))))
+      .sort((a, b) => a.date!.getTime() - b.date!.getTime());
+    const retards = aVenir.filter(l => l.date! < minuit);
+
+    // Seuil de rentabilité, même formule que finances.ts
+    const seuil = charges.length
+      ? (charges.reduce((a, c) => a + (parseFloat(c.montant) || 0), 0)
+        + dettes.filter(d => d.avec_plan && d.mensualite).reduce((a, d) => a + (parseFloat(d.mensualite) || 0), 0)) / 30
+      : null;
+
+    const evenement = joursSpeciaux
+      .filter((j: any) => String(j.date) >= auj && String(j.date) <= plus(10))
+      .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)))[0];
+    const nc = nowcast();
+    const input: React.CSSProperties = { background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.7rem 0.8rem", fontSize: "1rem", color: "#3d1a0a", fontFamily: "'Poppins', sans-serif", outline: "none", boxSizing: "border-box", minWidth: 0 };
+
+    return (
+      <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
+        {messageToast}
+        <EnTete titre={`Bonjour ${currentUser.prenom}`} sous={getTodayStr()}
+          actions={<button onClick={() => allerA("profil")} aria-label="Mon profil" style={BTN_ENTETE}><UserCircle size={18} /></button>} />
+
+        <div style={{ padding: "0.9rem 1.1rem 0", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+          {/* Le CA du jour */}
+          <button onClick={() => allerA("direct")} style={{ ...CARTE, cursor: "pointer", background: "#e8213a", border: "none", color: "#fff" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", fontWeight: 700 }}>
+              <Radio size={15} /> <span style={{ flex: 1 }}>Aujourd'hui aux bornes</span> <ChevronRight size={16} />
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem", marginTop: "0.2rem" }}>
+              <span style={{ fontSize: "2.1rem", fontWeight: 800, lineHeight: 1.2 }}>{jourCharge ? eur(directCaJour) : "…"}</span>
+              {jourCharge && <span style={{ fontSize: "0.82rem" }}>{directCmdJour} commande{directCmdJour > 1 ? "s" : ""}</span>}
+            </div>
+            {nc && (
+              <div style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
+                Fin de journée estimée <b>~{Math.round(nc.estim / 5) * 5} €</b>, entre {Math.round(nc.bas / 5) * 5} et {Math.round(nc.haut / 5) * 5} €
+              </div>
+            )}
+          </button>
+
+          {/* Le CA du soir */}
+          <div style={CARTE}>
+            <Titre Icon={Banknote}>CA de la journée, tout compris</Titre>
+            {soirFait ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+                <CheckCircle size={20} color="#2e7d32" />
+                <div style={{ flex: 1, fontSize: "0.92rem" }}><b>{eur(caDeclare[auj])}</b> notés aujourd'hui</div>
+                <button onClick={() => { setCaSoirDate(auj); setCaSoirMontant(String(caDeclare[auj])); }} style={BTN_ENTETE}><Pencil size={14} /> Corriger</button>
+              </div>
+            ) : (<>
+              {manquants.length > 0 && (
+                <div style={{ color: "#b45309", fontSize: "0.8rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                  {manquants.length === 1 ? `Il manque ${jourLong(manquants[0])}` : `Il manque ${manquants.length} soirs : ${manquants.slice(0, 3).map(jourCourt).join(", ")}${manquants.length > 3 ? "…" : ""}`}
+                </div>
+              )}
+              <div style={{ display: "flex", gap: "0.45rem" }}>
+                <input type="date" aria-label="Date" value={jourSaisi} max={auj} onChange={e => setCaSoirDate(e.target.value)} style={{ ...input, flex: "0 1 9.2rem", fontSize: "0.88rem" }} />
+                <input inputMode="decimal" aria-label="Montant en euros" placeholder="Montant €" value={caSoirMontant} onChange={e => setCaSoirMontant(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter" && Number.isFinite(montant) && !caSoirEnvoi) enregistrerCaSoir(jourSaisi); }} style={{ ...input, flex: 1, fontWeight: 700 }} />
+                <button disabled={!Number.isFinite(montant) || caSoirEnvoi} onClick={() => enregistrerCaSoir(jourSaisi)} aria-label="Enregistrer le CA"
+                  style={{ background: Number.isFinite(montant) ? "#e8213a" : "#e8d8c0", color: "#fff", border: "none", borderRadius: "12px", width: "3rem", flexShrink: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Check size={20} strokeWidth={3} /></button>
+              </div>
+              <div style={{ color: "#8a6238", fontSize: "0.76rem", marginTop: "0.45rem", textTransform: "none" }}>
+                {jourSaisi === auj ? "Aujourd'hui" : jourLong(jourSaisi)}
+                {bornesDuJour ? `, ${eur(bornesDuJour)} aux bornes` : ""}
+                {Number.isFinite(montant) && bornesDuJour && montant >= bornesDuJour ? `, donc ${eur(montant - bornesDuJour)} hors bornes` : ""}
+              </div>
+              {dejaLa != null && <div style={{ color: "#b45309", fontSize: "0.78rem", marginTop: "0.3rem", fontWeight: 600 }}>Ce jour porte déjà {eur(dejaLa)} : enregistrer le remplacera.</div>}
+              {Number.isFinite(montant) && bornesDuJour != null && montant < bornesDuJour - 1 && (
+                <div style={{ color: "#e8213a", fontSize: "0.78rem", marginTop: "0.3rem", fontWeight: 600 }}>C'est moins que les bornes seules. Caisse et Uber sont bien compris ?</div>
+              )}
+            </>)}
+          </div>
+
+          {/* Le mois contre l'an passé */}
+          {cumul && cumul.ca > 0 && (
+            <button onClick={() => allerA("finances", financesEnMaintenance ? undefined : "resume", "stats")} style={{ ...CARTE, cursor: "pointer" }}>
+              <Titre Icon={TrendingUp} lien>{f.fin.toLocaleDateString("fr-BE", { month: "long" }).replace(/^./, c => c.toUpperCase())}, jusqu'au {f.fin.getDate()}</Titre>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "1.45rem", fontWeight: 800 }}>{eur(cumul.ca)}</span>
+                {ecart != null && (
+                  <span style={{ color: ecart >= 0 ? "#2e7d32" : "#e8213a", fontWeight: 700, fontSize: "0.95rem" }}>
+                    {ecart >= 0 ? "+" : "−"}{eur(Math.abs(ecart))} ({ecart >= 0 ? "+" : "−"}{Math.abs(ecart / cumulAvant!.ca * 100).toFixed(1).replace(".", ",")} %)
+                  </span>
+                )}
+              </div>
+              <div style={{ color: "#8a6238", fontSize: "0.78rem", marginTop: "0.2rem", lineHeight: 1.5 }}>
+                {ecart != null && <>Aux bornes, contre {eur(cumulAvant!.ca)} l'an passé aux mêmes jours de semaine.<br /></>}
+                {declares.length > 0 && <>Tout compris : {eur(totalDeclare)}, soit <b>{eur(totalDeclare / declares.length)}/jour</b>{seuil ? ` pour un seuil de ${eur(seuil)}` : ""}.</>}
+              </div>
+            </button>
+          )}
+
+          {/* Un événement qui touche l'activité */}
+          {evenement && (
+            <button onClick={() => allerA("horaires", "week")} style={{ ...CARTE, cursor: "pointer", background: "#fffbe6", borderColor: "#fde68a" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#b45309", fontSize: "0.84rem", fontWeight: 700 }}><AlertTriangle size={15} /> <span style={{ flex: 1 }}>{jourLong(String(evenement.date).slice(0, 10)).replace(/^./, c => c.toUpperCase())}</span><ChevronRight size={16} /></div>
+              <div style={{ fontSize: "0.8rem", marginTop: "0.3rem", lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{evenement.motif}</div>
+            </button>
+          )}
+
+          {/* À payer */}
+          {charges.length > 0 && (
+            <button onClick={() => allerA("apayer")} style={{ ...CARTE, cursor: "pointer", borderColor: retards.length ? "#f6c9ce" : "#efe0c9" }}>
+              <Titre Icon={ListChecks} lien>À payer d'ici 7 jours</Titre>
+              {aVenir.length === 0 ? <div style={{ fontSize: "0.86rem" }}>Rien à payer cette semaine.</div> : (<>
+                <div style={{ fontSize: "1.45rem", fontWeight: 800 }}>{eur(aVenir.reduce((a, l) => a + l.montant, 0))}</div>
+                {aVenir.slice(0, 4).map(l => {
+                  const tard = l.date! < minuit;
+                  return (
+                    <div key={l.cle + isoLocal(l.date!)} style={{ display: "flex", gap: "0.5rem", fontSize: "0.83rem", marginTop: "0.3rem", color: tard ? "#e8213a" : undefined, fontWeight: tard ? 700 : 400 }}>
+                      <span style={{ width: "4.6rem", flexShrink: 0 }}>{jourCourt(isoLocal(l.date!)).replace(/ [^ ]+$/, "")}</span>
+                      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.nom}</span>
+                      <span style={{ whiteSpace: "nowrap" }}>{eur(l.montant)}</span>
+                    </div>
+                  );
+                })}
+                {(aVenir.length > 4 || retards.length > 0) && (
+                  <div style={{ color: "#8a6238", fontSize: "0.76rem", marginTop: "0.4rem" }}>
+                    {aVenir.length > 4 ? `et ${aVenir.length - 4} autre${aVenir.length > 5 ? "s" : ""}` : ""}{aVenir.length > 4 && retards.length > 0 ? ", " : ""}{retards.length > 0 ? `dont ${retards.length} non coché${retards.length > 1 ? "s" : ""} après la date` : ""}
+                  </div>
+                )}
+              </>)}
+            </button>
+          )}
+
+          {/* L'équipe */}
+          <button onClick={() => allerA("horaires", "heures")} style={{ ...CARTE, cursor: "pointer" }}>
+            <Titre Icon={Users} lien>L'équipe</Titre>
+            {[[0, "Aujourd'hui"], [1, "Demain"]].map(([n, nom]: any) => {
+              const eq = equipeDuJour(plus(n)), cible = effectifCible(plus(n)), manque = eq.length < cible;
+              return (
+                <div key={n} style={{ display: "flex", gap: "0.5rem", fontSize: "0.86rem", marginTop: "0.25rem" }}>
+                  <span style={{ width: "5.6rem", flexShrink: 0, color: "#8a6238" }}>{nom}</span>
+                  <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{eq.join(", ") || "Personne d'encodé"}</span>
+                  <span style={{ color: manque ? "#b45309" : "#2e7d32", fontWeight: 700, whiteSpace: "nowrap" }}>{eq.length} sur {cible}</span>
+                </div>
+              );
+            })}
+          </button>
+
+          {/* Le stock */}
+          {!loading && !error && items.length > 0 && (
+            <button onClick={() => allerA("stock", totalAlerts ? "alertes" : undefined)} style={{ ...CARTE, cursor: "pointer" }}>
+              <Titre Icon={ShoppingCart} lien>Stock Rue Neuve</Titre>
+              <div style={{ fontSize: "0.92rem", fontWeight: 700 }}>{totalAlerts ? `${totalAlerts} article${totalAlerts > 1 ? "s" : ""} à commander` : "Rien à commander"}</div>
+              {totalAlerts > 0 && <div style={{ color: "#8a6238", fontSize: "0.8rem", marginTop: "0.15rem" }}>{allAlerts.slice(0, 5).map(i => i.name).join(", ")}{totalAlerts > 5 ? "…" : ""}</div>}
+            </button>
+          )}
+        </div>
+        {bandeauCourses}
+        <BottomNav />
+      </div>
+    );
+  }
+
+  // ── MENU (admins) : tout le reste, rangé par sujet ─────────
+  if (page === "menu" && isAdmin) {
+    const groupes: { nom: string; liens: [any, string, string, () => void][] }[] = [
+      { nom: "Ventes", liens: [
+        [Radio, "En direct", "Ce qui sort des bornes", () => allerA("direct")],
+        ...(financesEnMaintenance ? [] : [[BarChart3, "Statistiques", "Mois, jours, produits", () => allerA("finances", "resume", "stats")] as any]),
+        [CalendarDays, "La semaine", "Prévision et météo", () => allerA("horaires", "week")],
+        [Utensils, "Carte", "Prix, recettes, marges", () => allerA("finances", "carte")],
+      ] },
+      { nom: "Argent", liens: [
+        ...(financesEnMaintenance ? [] : [[Heart, "Essentiel", "La santé du mois", () => allerA("finances", "resume", "essentiel")] as any]),
+        [Receipt, "Charges et dettes", "Montants et plans", () => allerA("finances", "sorties")],
+        ...(canSeeCagnotte ? [[PiggyBank, "Cagnotte", "Le cash à déposer", () => allerA("finances", "cagnotte")] as any] : []),
+        ...(canSeeMaroc ? [[Target, "Maroc", "Le projet", () => allerA("finances", "maroc")] as any] : []),
+      ] },
+      { nom: "Équipe", liens: [
+        [Banknote, "Paie", "Fiches et cotisations", () => allerA("paie")],
+        [FileText, "Dossiers", "Fiches et contrats", () => allerA("dossiers")],
+        [Star, "Suivi", "Points et amendes", () => allerA("horaires", "suivi")],
+        [Lock, "Fermeture", "Checklist du soir", () => allerA("horaires", "fermeture")],
+        [Users, "Comptes", "Accès à l'app", () => allerA("comptes")],
+      ] },
+      { nom: "Organisation", liens: [
+        [PartyPopper, "Events", "Rentabilité et historique", () => allerA("finances", "event")],
+        [ListChecks, "Tâches", "Ce qui reste à faire", () => allerA("finances", "taches")],
+        [UserCircle, "Mon profil", "Compte et documents", () => allerA("profil")],
+      ] },
+    ];
+    return (
+      <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
+        {messageToast}
+        <EnTete Icon={LayoutGrid} titre="Menu" />
+        <div style={{ padding: "0.4rem 1.1rem 0" }}>
+          {groupes.map(g => (
+            <div key={g.nom}>
+              <h2 style={{ fontSize: "0.92rem", margin: "0.9rem 0 0.5rem", color: "#3d1a0a" }}>{g.nom}</h2>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.55rem" }}>
+                {g.liens.map(([Icon, nom, aide, go]) => (
+                  <button key={nom} onClick={go} style={{ background: "#fff", border: "1px solid #efe0c9", borderRadius: "14px", padding: "0.8rem 0.85rem", textAlign: "left", cursor: "pointer", fontFamily: "'Poppins', sans-serif", minWidth: 0 }}>
+                    <Icon size={20} color="#e8213a" />
+                    <div style={{ color: "#3d1a0a", fontSize: "0.88rem", fontWeight: 700, marginTop: "0.35rem", lineHeight: 1.25 }}>{nom}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.74rem", marginTop: "0.1rem" }}>{aide}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <BottomNav />
+      </div>
+    );
+  }
+
+  if (loading || !restaurant) return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
       <div style={{ fontSize: "2rem", marginBottom: "1rem" }}>⏳</div>
       <p style={{ color: "#e8213a", fontWeight: "600" }}>Chargement...</p>
@@ -11608,61 +12005,17 @@ A travaillé sans être au planning — qui a été remplacé ?
     </div>
   );
 
-  // L'écran d'accueil doit défiler quand le contenu dépasse : avec
-  // justify-content:center et sans overflow, le bas (le dernier point de vente)
-  // passait sous la barre d'onglets et restait inaccessible.
-  // 🔴 Le défilement est celui du DOCUMENT, pas d'une boîte imbriquée.
-  // `height: 100svh` + `overflowY: auto` faisait de cet écran un conteneur de
-  // défilement contenant la barre `position: fixed` : sur iOS elle restait
-  // collée à la position qu'elle avait au début du défilement, figée au milieu
-  // de l'écran. `minHeight` laisse la page grandir, le `margin: auto` de
-  // l'enfant centre toujours quand il y a la place. Ne pas remettre de hauteur
-  // fixe ni d'overflow ici.
-  if (!restaurant) return (
-    <div style={{ ...s, minHeight: "100svh", background: "#faebd7", display: "flex", flexDirection: "column", boxSizing: "border-box" as const }}>
-    <div style={{ margin: "auto", display: "flex", flexDirection: "column", alignItems: "center", padding: "2rem", paddingTop: isAdmin ? "5rem" : "2rem", paddingBottom: isAdmin ? "calc(10rem + env(safe-area-inset-bottom))" : "3rem", width: "100%", boxSizing: "border-box" as const }}>
-      <picture style={{ flexShrink: 0, lineHeight: 0 }}>
-        <source type="image/webp" srcSet="/logo-sekai.webp 1x, /logo-sekai@2x.webp 2x" />
-        <img src="/logo-sekai.png" alt="Sekai Corndogs" width={168} height={171}
-          style={{ width: "168px", height: "auto", objectFit: "contain", marginBottom: "1rem", flexShrink: 0, display: "block" }} />
-      </picture>
-      <p style={{ color: "#e8213a", fontSize: "1rem", fontWeight: "600", marginBottom: "0.5rem" }}>Bonjour {currentUser.prenom} !</p>
-      <div style={{ width: "100%", maxWidth: "320px" }}>{bandeauCourses}</div>
-      <h2 style={{ color: "#3d1a0a", fontSize: "1.2rem", margin: "1rem 0 0.5rem", textAlign: "center" }}>Quel point de vente ?</h2>
-      <p style={{ color: "#a07848", fontSize: "0.8rem", margin: "0 0 2rem" }}>{getTodayStr()}</p>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", width: "100%", maxWidth: "320px" }}>
-        {RESTAURANTS.map(r => (
-          <button key={r.id} onClick={() => { setRestaurant(r); loadData(r); }}
-            style={{ background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "1.1rem 1.2rem", display: "flex", alignItems: "center", gap: "1rem", cursor: "pointer", textAlign: "left", width: "100%" }}>
-            <div style={{ width: "2.6rem", height: "2.6rem", borderRadius: "12px", background: "#fff0f0", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><r.Icon size={22} color="#e8213a" /></div>
-            <div>
-              <div style={{ color: "#3d1a0a", fontSize: "1rem", fontWeight: "700" }}>{r.name}</div>
-              <div style={{ color: "#a07848", fontSize: "0.78rem" }}>{r.subtitle}</div>
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-      <BottomNav />
-    </div>
-  );
-
   if (showAlerts) {
     const byStore = {};
     allAlerts.forEach(i => { if (!byStore[i.store]) byStore[i.store] = []; byStore[i.store].push(i); });
     return (
       <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: isAdmin ? "5rem" : "2rem" }}>
-        <div style={{ background: "#e8213a", padding: "1.2rem", borderBottom: "none", position: "sticky", top: 0, zIndex: 10, display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <button onClick={() => setShowAlerts(false)} style={{ background: "none", border: "none", color: "#ffffff", fontSize: "1.6rem", cursor: "pointer", padding: 0 }}><ArrowLeft size={20} /></button>
-          <h2 style={{ color: "#ffffff", fontSize: "1.05rem", fontWeight: "bold", margin: 0, flex: 1 }}>{totalAlerts} à commander</h2>
-          <button onClick={partagerListe}
-            style={{ background: "#ffffff", color: "#e8213a", border: "none", borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>
-            Partager
-          </button>
-        </div>
+        {messageToast}
+        <EnTete Icon={ShoppingCart} titre={`${totalAlerts} à commander`} sous={restaurant?.subtitle === "Rue Neuve" ? "Rue Neuve" : restaurant?.name} retour={() => setShowAlerts(false)}
+          actions={<button onClick={partagerListe} style={{ ...BTN_ENTETE, background: "#e8213a", borderColor: "#e8213a", color: "#fff" }}>Partager</button>} />
         <div style={{ padding: "0.8rem 1.1rem" }}>
           {Math.abs(coef - 1) > 0.05 && (
-            <div style={{ background: "#fffdf5", border: "1.5px solid #f5c842", borderRadius: "10px", padding: "0.6rem 0.9rem", marginBottom: "0.7rem", color: "#a07848", fontSize: "0.75rem" }}>
+            <div style={{ background: "#fffdf5", border: "1.5px solid #f5c842", borderRadius: "10px", padding: "0.6rem 0.9rem", marginBottom: "0.7rem", color: "#8a6238", fontSize: "0.75rem" }}>
               Saison {coef > 1 ? "haute" : "basse"} : quantités ajustées de {coef > 1 ? "+" : ""}{Math.round((coef - 1) * 100)} % par rapport à la moyenne annuelle.
             </div>
           )}
@@ -11671,15 +12024,15 @@ A travaillé sans être au planning — qui a été remplacé ?
             if (!list) return null;
             return (
               <div key={store} style={{ marginBottom: "0.75rem" }}>
-                <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: "bold", margin: "0.5rem 0 0.3rem" }}>{store}</div>
+                <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: "bold", margin: "0.5rem 0 0.3rem" }}>{store}</div>
                 {list.map(item => {
                   const q = qteACommander(item, coef);
                   return (
                     <div key={item.id} style={{ background: "#fff5f5", border: "1.5px solid #e8213a44", borderRadius: "10px", padding: "0.85rem 1rem", marginBottom: "0.4rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
                         <div style={{ color: "#e8213a", fontSize: "0.95rem" }}>{item.name}</div>
-                        {item.note && <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{item.note}</div>}
-                        <div style={{ color: "#a07848", fontSize: "0.72rem" }}>Seuil : {item.threshold_label}</div>
+                        {item.note && <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>{item.note}</div>}
+                        <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>Seuil : {item.threshold_label}</div>
                       </div>
                       <div style={{ textAlign: "right" as const }}>
                         {q != null && (
@@ -11705,7 +12058,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <div key={item.id} style={{ background: "#fffbe6", border: "1.5px solid #fde68a", borderRadius: "10px", padding: "0.7rem 1rem", marginBottom: "0.35rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div>
                     <div style={{ color: "#b45309", fontSize: "0.9rem", fontWeight: 600 }}>{item.name}</div>
-                    <div style={{ color: "#a07848", fontSize: "0.7rem" }}>{item.store} · seuil {item.threshold_label}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>{item.store} · seuil {item.threshold_label}</div>
                   </div>
                   <span style={{ background: "#fff8e1", color: "#b45309", padding: "0.25rem 0.6rem", borderRadius: "6px", fontSize: "0.82rem", fontWeight: 700 }}>« {item.qty} »</span>
                 </div>
@@ -11714,7 +12067,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           )}
 
           {nonComptes.length > 0 && (
-            <div style={{ marginTop: "1.2rem", background: "#f5f0e6", border: "1.5px solid #e6d8c2", borderRadius: "10px", padding: "0.8rem 1rem", color: "#a07848", fontSize: "0.78rem" }}>
+            <div style={{ marginTop: "1.2rem", background: "#f5f0e6", border: "1.5px solid #e6d8c2", borderRadius: "10px", padding: "0.8rem 1rem", color: "#8a6238", fontSize: "0.78rem" }}>
               <b>{nonComptes.length} article{nonComptes.length > 1 ? "s" : ""} jamais compté{nonComptes.length > 1 ? "s" : ""}.</b> Ils ne sont pas comptabilisés dans les alertes tant qu'une quantité n'a pas été saisie.
             </div>
           )}
@@ -11727,31 +12080,30 @@ A travaillé sans être au planning — qui a été remplacé ?
   if (!activeStore) return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: isAdmin ? "5rem" : "2rem" }}>
       {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
-      <div style={{ background: "#e8213a", padding: "1.2rem", borderBottom: "none", position: "sticky", top: 0, zIndex: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <button onClick={() => { setRestaurant(null); setItems([]); }} style={{ background: "none", border: "none", color: "#ffffff", fontSize: "1.4rem", cursor: "pointer", padding: 0 }}><ArrowLeft size={20} /></button>
-            <div>
-              <h1 style={{ color: "#ffffff", fontSize: "1.1rem", fontWeight: "bold", margin: 0 }}>{restaurant?.name}</h1>
-              <p style={{ color: "#ffffff99", fontSize: "0.72rem", margin: 0 }}>{getTodayStr()} · {currentUser.prenom}</p>
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button onClick={() => loadData(restaurant)} style={{ background: "rgba(255,255,255,0.16)", border: "none", color: "#ffffff", borderRadius: "8px", padding: "0.4rem 0.65rem", fontSize: "0.8rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}><RefreshCw size={16} /></button>
-            {totalAlerts > 0 && <button onClick={() => setShowAlerts(true)} style={{ background: "#ffffff", color: "#e8213a", border: "none", borderRadius: "20px", padding: "0.4rem 0.85rem", fontSize: "0.78rem", fontWeight: "bold", cursor: "pointer", fontFamily: "'Poppins', sans-serif", display: "flex", alignItems: "center", gap: "4px" }}><AlertTriangle size={13} /> {totalAlerts}</button>}
-            {isAdmin && <button onClick={() => setShowResetConfirm(true)} style={{ background: "rgba(255,255,255,0.16)", color: "#ffffff", border: "none", borderRadius: "8px", padding: "0.4rem 0.7rem", fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", fontFamily: "'Poppins', sans-serif" }}>RAZ</button>}
-          </div>
-        </div>
-      </div>
+      <EnTete Icon={Package} titre="Stock" sous={getTodayStr()}
+        actions={<>
+          <select value={restaurant.id} aria-label="Point de vente" onChange={e => { const r = RESTAURANTS.find(x => x.id === e.target.value)!; setRestaurant(r); setItems([]); setManquesSession([]); loadData(r); }}
+            style={{ ...BTN_ENTETE, color: "#e8213a", maxWidth: "7rem" }}>
+            {RESTAURANTS.map(r => <option key={r.id} value={r.id}>{r.id === "rue-neuve" ? "Rue Neuve" : r.name.replace("Sekai ", "")}</option>)}
+          </select>
+          <button onClick={() => loadData(restaurant)} aria-label="Actualiser" style={BTN_ENTETE}><RefreshCw size={16} /></button>
+        </>} />
+      {totalAlerts > 0 && (
+        <button onClick={() => { setShowAlerts(true); window.scrollTo(0, 0); }}
+          style={{ margin: "0.8rem 1.1rem 0", width: "calc(100% - 2.2rem)", background: "#e8213a", color: "#fff", border: "none", borderRadius: "14px", padding: "0.8rem 1rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "0.92rem", display: "flex", alignItems: "center", gap: "0.6rem", textAlign: "left" }}>
+          <ShoppingCart size={18} /> <span style={{ flex: 1 }}>{totalAlerts} article{totalAlerts > 1 ? "s" : ""} à commander</span> <ChevronRight size={18} />
+        </button>
+      )}
+      {!isAdmin && bandeauCourses}
       {/* Reset confirm modal */}
       {showResetConfirm && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: "2rem" }}>
           <div style={{ background: "#fff8f0", borderRadius: "16px", padding: "1.5rem", width: "100%", maxWidth: "320px", border: "1px solid #3a1a1a" }}>
             <div style={{ color: "#e57373", fontSize: "1.1rem", fontWeight: "bold", marginBottom: "0.5rem" }}>Remettre à zéro ?</div>
-            <p style={{ color: "#c8a878", fontSize: "0.85rem", marginBottom: "1.2rem" }}>Toutes les quantités de {restaurant?.name} seront vidées. Cette action est irréversible.</p>
+            <p style={{ color: "#94703f", fontSize: "0.85rem", marginBottom: "1.2rem" }}>Toutes les quantités de {restaurant?.name} seront vidées. Cette action est irréversible.</p>
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <button onClick={handleResetAll} style={{ flex: 1, background: "#e57373", color: "#3d1a0a", border: "none", padding: "0.9rem", borderRadius: "10px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer" }}>Confirmer</button>
-              <button onClick={() => setShowResetConfirm(false)} style={{ flex: 1, background: "#faebd7", color: "#c8a878", border: "none", padding: "0.9rem", borderRadius: "10px", fontFamily: "'Poppins', sans-serif", cursor: "pointer" }}>Annuler</button>
+              <button onClick={() => setShowResetConfirm(false)} style={{ flex: 1, background: "#faebd7", color: "#94703f", border: "none", padding: "0.9rem", borderRadius: "10px", fontFamily: "'Poppins', sans-serif", cursor: "pointer" }}>Annuler</button>
             </div>
           </div>
         </div>
@@ -11763,7 +12115,7 @@ A travaillé sans être au planning — qui a été remplacé ?
       <div style={{ display: "flex", gap: "0.4rem", padding: "0.8rem 1.1rem 0" }}>
         {([["magasins","Par magasin"],["manquants","⚡ Manquants"]] as const).map(([id, label]) => (
           <button key={id} onClick={() => { setStockTab(id); setRechercheManque(""); setMagasinNouveau(null); }}
-            style={{ flex: 1, background: stockTab===id ? "#e8213a" : "#fff8f0", color: stockTab===id ? "#fff" : "#a07848", border: `1.5px solid ${stockTab===id ? "#e8213a" : "#f0d8b8"}`, borderRadius: "20px", padding: "0.55rem 0.8rem", fontSize: "0.82rem", fontFamily: "'Poppins', sans-serif", fontWeight: 700, cursor: "pointer" }}>
+            style={{ flex: 1, background: stockTab===id ? "#e8213a" : "#fff8f0", color: stockTab===id ? "#fff" : "#8a6238", border: `1.5px solid ${stockTab===id ? "#e8213a" : "#f0d8b8"}`, borderRadius: "20px", padding: "0.55rem 0.8rem", fontSize: "0.82rem", fontFamily: "'Poppins', sans-serif", fontWeight: 700, cursor: "pointer" }}>
             {label}
           </button>
         ))}
@@ -11804,7 +12156,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                     <div key={item.id} style={{ background: "#fff", border: "1px solid #cde9d4", borderRadius: "9px", padding: "0.6rem 0.8rem", marginBottom: "0.35rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <div>
                         <div style={{ color: "#2e7d32", fontSize: "0.92rem", fontWeight: 700 }}>{item.name}</div>
-                        <div style={{ color: "#a07848", fontSize: "0.7rem" }}>
+                        <div style={{ color: "#8a6238", fontSize: "0.7rem" }}>
                           {item.store}{qtyAvantManque[item.id] === undefined ? " · nouvel article" : ""}
                         </div>
                       </div>
@@ -11825,10 +12177,10 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <button key={item.id} onClick={() => !deja && signalerManque(item)} disabled={deja}
                   style={{ width: "100%", marginTop: "0.45rem", background: deja ? "#f7f1e6" : "#fff8f0", border: `1.5px solid ${deja ? "#e6d8c2" : "#f0d8b8"}`, borderRadius: "10px", padding: "0.8rem 1rem", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: deja ? "default" : "pointer", textAlign: "left" as const, fontFamily: "'Poppins', sans-serif", opacity: deja ? 0.7 : 1 }}>
                   <div>
-                    <div style={{ color: deja ? "#a07848" : "#3d1a0a", fontSize: "0.95rem", fontWeight: 600 }}>{item.name}</div>
-                    <div style={{ color: "#a07848", fontSize: "0.72rem" }}>{item.store} · reste {item.qty === "" ? "—" : item.qty}</div>
+                    <div style={{ color: deja ? "#8a6238" : "#3d1a0a", fontSize: "0.95rem", fontWeight: 600 }}>{item.name}</div>
+                    <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>{item.store} · reste {item.qty === "" ? "—" : item.qty}</div>
                   </div>
-                  <span style={{ background: deja ? "transparent" : "#e8213a", color: deja ? "#a07848" : "#fff", border: deja ? "1.5px solid #e6d8c2" : "none", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.78rem", fontWeight: 700 }}>
+                  <span style={{ background: deja ? "transparent" : "#e8213a", color: deja ? "#8a6238" : "#fff", border: deja ? "1.5px solid #e6d8c2" : "none", borderRadius: "8px", padding: "0.35rem 0.7rem", fontSize: "0.78rem", fontWeight: 700 }}>
                     {deja ? "déjà signalé" : "Manque"}
                   </span>
                 </button>
@@ -11857,16 +12209,16 @@ A travaillé sans être au planning — qui a été remplacé ?
               const autres = dejaSignales.filter(i => !manquesSession.includes(i.id));
               return (
                 <>
-                  <div style={{ color: "#a07848", fontSize: "0.75rem", fontWeight: 700, margin: "1.2rem 0 0.4rem" }}>
+                  <div style={{ color: "#8a6238", fontSize: "0.75rem", fontWeight: 700, margin: "1.2rem 0 0.4rem" }}>
                     AUTRES ARTICLES À COMMANDER ({autres.length})
                   </div>
                   {autres.length === 0 && (
-                    <div style={{ color: "#c8a878", fontSize: "0.82rem", textAlign: "center" as const, padding: "1.5rem 0" }}>Rien d'autre à commander.</div>
+                    <div style={{ color: "#94703f", fontSize: "0.82rem", textAlign: "center" as const, padding: "1.5rem 0" }}>Rien d'autre à commander.</div>
                   )}
                   {autres.map(item => (
                     <div key={item.id} style={{ background: "#fff5f5", border: "1.5px solid #e8213a44", borderRadius: "10px", padding: "0.7rem 1rem", marginBottom: "0.4rem" }}>
                       <div style={{ color: "#e8213a", fontSize: "0.92rem", fontWeight: 600 }}>{item.name}</div>
-                      <div style={{ color: "#a07848", fontSize: "0.72rem" }}>{item.store} · seuil {item.threshold_label}</div>
+                      <div style={{ color: "#8a6238", fontSize: "0.72rem" }}>{item.store} · seuil {item.threshold_label}</div>
                     </div>
                   ))}
                 </>
@@ -11884,7 +12236,7 @@ A travaillé sans être au planning — qui a été remplacé ?
           const q = normTexte(rechercheStock);
           const trouves = items.filter(i => normTexte(i.name).includes(q));
           if (trouves.length === 0) return (
-            <div style={{ color: "#c8a878", fontSize: "0.85rem", textAlign: "center" as const, padding: "2rem 0" }}>
+            <div style={{ color: "#94703f", fontSize: "0.85rem", textAlign: "center" as const, padding: "2rem 0" }}>
               Aucun article ne correspond à « {rechercheStock.trim()} ».
             </div>
           );
@@ -11893,11 +12245,11 @@ A travaillé sans être au planning — qui a été remplacé ?
               style={{ background: isLow(item) ? "#fff5f5" : "#fff8f0", border: `1.5px solid ${isLow(item) ? "#e8213a44" : "#f0d8b8"}`, borderRadius: "12px", padding: "0.85rem 1.1rem", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", textAlign: "left" as const, width: "100%", fontFamily: "'Poppins', sans-serif" }}>
               <div>
                 <div style={{ color: isLow(item) ? "#e8213a" : "#3d1a0a", fontSize: "0.95rem", fontWeight: 600 }}>{item.name}</div>
-                <div style={{ color: "#a07848", fontSize: "0.73rem", marginTop: "0.15rem" }}>{item.store} · seuil {item.threshold_label}</div>
+                <div style={{ color: "#8a6238", fontSize: "0.73rem", marginTop: "0.15rem" }}>{item.store} · seuil {item.threshold_label}</div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ background: isLow(item) ? "#fff0f0" : "#faebd7", color: isLow(item) ? "#e8213a" : "#a07848", padding: "0.3rem 0.65rem", borderRadius: "6px", fontSize: "0.88rem", fontWeight: 700 }}>{item.qty === "" ? "—" : item.qty}</span>
-                <span style={{ color: "#c8a878", fontSize: "1.3rem" }}>›</span>
+                <span style={{ background: isLow(item) ? "#fff0f0" : "#faebd7", color: isLow(item) ? "#e8213a" : "#8a6238", padding: "0.3rem 0.65rem", borderRadius: "6px", fontSize: "0.88rem", fontWeight: 700 }}>{item.qty === "" ? "—" : item.qty}</span>
+                <span style={{ color: "#94703f", fontSize: "1.3rem" }}>›</span>
               </div>
             </button>
           ));
@@ -11910,10 +12262,10 @@ A travaillé sans être au planning — qui a été remplacé ?
             <button key={store} onClick={() => setActiveStore(store)} style={{ background: "#fff8f0", border: `1.5px solid ${alerts > 0 ? "#e8213a44" : "#f0d8b8"}`, borderRadius: "12px", padding: "1rem 1.1rem", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", textAlign: "left", width: "100%" }}>
               <div>
                 <div style={{ color: "#3d1a0a", fontSize: "0.98rem", fontWeight: "bold" }}>{store}</div>
-                <div style={{ color: "#a07848", fontSize: "0.73rem", marginTop: "0.15rem" }}>
+                <div style={{ color: "#8a6238", fontSize: "0.73rem", marginTop: "0.15rem" }}>
                   {stock[store].length} articles
                   {jours != null && (
-                    <span style={{ color: vieux ? "#b45309" : "#a07848", fontWeight: vieux ? 700 : 400 }}>
+                    <span style={{ color: vieux ? "#b45309" : "#8a6238", fontWeight: vieux ? 700 : 400 }}>
                       {" · "}{jours === 0 ? "compté aujourd'hui" : `compté il y a ${jours} j`}
                     </span>
                   )}
@@ -11922,11 +12274,18 @@ A travaillé sans être au planning — qui a été remplacé ?
               <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
                 {verif > 0 && <span style={{ background: "#fff8e1", color: "#b45309", borderRadius: "10px", padding: "0.2rem 0.55rem", fontSize: "0.75rem", fontWeight: "bold" }}>{verif} ?</span>}
                 {alerts > 0 && <span style={{ background: "#e8213a22", color: "#e8213a", borderRadius: "10px", padding: "0.2rem 0.6rem", fontSize: "0.75rem", fontWeight: "bold" }}>{alerts} </span>}
-                <span style={{ color: "#c8a878", fontSize: "1.3rem" }}>›</span>
+                <span style={{ color: "#94703f", fontSize: "1.3rem" }}>›</span>
               </div>
             </button>
           );
         })}
+        {/* Destructif, donc loin des boutons du quotidien. */}
+        {isAdmin && (
+          <button onClick={() => setShowResetConfirm(true)}
+            style={{ background: "none", border: "none", color: "#8a6238", fontSize: "0.78rem", textDecoration: "underline", cursor: "pointer", padding: "1rem 0 0.4rem", fontFamily: "'Poppins', sans-serif" }}>
+            Remettre toutes les quantités à zéro…
+          </button>
+        )}
       </div>
       )}
       <BottomNav />
@@ -11937,15 +12296,7 @@ A travaillé sans être au planning — qui a été remplacé ?
   return (
     <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: isAdmin ? "8rem" : "5rem" }}>
       {toast && <div style={{ position: "fixed", top: "1rem", left: "50%", transform: "translateX(-50%)", background: toast.type === "success" ? "#f0fff4" : toast.type === "warn" ? "#fffbe6" : "#fff0f0", color: toast.type === "success" ? "#2e7d32" : toast.type === "warn" ? "#b45309" : "#e8213a", padding: "0.6rem 1.4rem", borderRadius: "20px", fontSize: "0.88rem", zIndex: 999, border: `1.5px solid ${toast.type === "success" ? "#a5d6a7" : toast.type === "warn" ? "#fde68a" : "#f5c8c8"}`, whiteSpace: "nowrap", pointerEvents: "none", fontWeight: "600", boxShadow: "0 2px 12px rgba(0,0,0,0.12)" }}>{toast.msg}</div>}
-      <div style={{ background: "#e8213a", padding: "1rem 1.2rem", borderBottom: "none", position: "sticky", top: 0, zIndex: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <button onClick={() => { setActiveStore(null); setEditingId(null); setAddMode(false); }} style={{ background: "none", border: "none", color: "#ffffff", fontSize: "1.6rem", cursor: "pointer", padding: 0, lineHeight: 1 }}><ArrowLeft size={20} /></button>
-          <div>
-            <h2 style={{ color: "#ffffff", fontSize: "1rem", fontWeight: "bold", margin: 0 }}>{activeStore}</h2>
-            <p style={{ color: "#ffffffb0", fontSize: "0.72rem", margin: "0.15rem 0 0" }}>{storeItems.length} articles · {currentUser.prenom}</p>
-          </div>
-        </div>
-      </div>
+      <EnTete titre={activeStore} sous={`${storeItems.length} articles`} retour={() => { setActiveStore(null); setEditingId(null); setAddMode(false); }} />
       <div style={{ padding: "0.75rem 1.1rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
         {storeItems.map(item => {
           const low = isLow(item);
@@ -11955,17 +12306,17 @@ A travaillé sans être au planning — qui a été remplacé ?
                 <div style={{ padding: "0.9rem 1rem" }}>
                   <div style={{ color: "#e8213a", fontSize: "0.85rem", marginBottom: "0.2rem", fontWeight: "bold" }}>{item.name}</div>
                   {item.note && <div style={{ color: "#7a6a2a", fontSize: "0.72rem", marginBottom: "0.3rem" }}>{item.note}</div>}
-                  <div style={{ color: "#a07848", fontSize: "0.73rem", marginBottom: "0.6rem" }}>Seuil : {item.threshold_label} {item.unit}</div>
+                  <div style={{ color: "#8a6238", fontSize: "0.73rem", marginBottom: "0.6rem" }}>Seuil : {item.threshold_label} {item.unit}</div>
                   <input ref={inputRef} value={editVal} onChange={e => setEditVal(e.target.value)} onKeyDown={e => e.key === "Enter" && saveQty(item.id)} placeholder="Quantité..." inputMode="decimal"
                     style={{ background: "#faebd7", border: "2px solid #f5c842", color: "#3d1a0a", padding: "0.8rem 1rem", borderRadius: "8px", fontSize: "1.2rem", width: "100%", fontFamily: "'Poppins', sans-serif", outline: "none", boxSizing: "border-box" }} />
                   <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.6rem", flexWrap: "wrap" }}>
                     {["0","1","2","3","4","5","6","8","10","12","15","20","OK","assez","plein"].map(v => (
-                      <button key={v} onClick={() => setEditVal(v)} style={{ background: editVal === v ? "#f5c842" : "#1e1e1e", color: editVal === v ? "#111" : "#777", border: "none", borderRadius: "6px", padding: "0.4rem 0.6rem", fontSize: "0.82rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: editVal === v ? "bold" : "normal" }}>{v}</button>
+                      <button key={v} onClick={() => setEditVal(v)} style={{ background: editVal === v ? "#e8213a" : "#fff", color: editVal === v ? "#fff" : "#3d1a0a", border: `1px solid ${editVal === v ? "#e8213a" : "#efe0c9"}`, borderRadius: "8px", minWidth: "2.5rem", padding: "0.5rem 0.65rem", fontSize: "0.88rem", cursor: "pointer", fontFamily: "'Poppins', sans-serif", fontWeight: editVal === v ? "bold" : "normal" }}>{v}</button>
                     ))}
                   </div>
                   <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem" }}>
                     <button onClick={() => saveQty(item.id)} disabled={saving} style={{ flex: 1, background: saving ? "#c8a878" : "#e8213a", color: "#ffffff", border: "none", padding: "0.8rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.95rem", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>{saving ? "..." : <><Save size={15} /> Enregistrer</>}</button>
-                    <button onClick={() => setEditingId(null)} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
+                    <button onClick={() => setEditingId(null)} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
                   </div>
                 </div>
               ) : editItemId === item.id ? (
@@ -11979,7 +12330,7 @@ A travaillé sans être au planning — qui a été remplacé ?
                       style={{ background: "#faebd7", border: "1.5px solid #f0d8b8", color: "#3d1a0a", padding: "0.7rem 1rem", borderRadius: "8px", fontSize: "0.95rem", fontFamily: "'Poppins', sans-serif", outline: "none", boxSizing: "border-box" as const, width: "100%" }} />
                     <div style={{ display: "flex", gap: "0.5rem" }}>
                       <button onClick={() => handleSaveItemMeta(item.id)} style={{ flex: 1, background: "#e8213a", color: "#ffffff", border: "none", padding: "0.8rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", cursor: "pointer" }}>Sauvegarder</button>
-                      <button onClick={() => setEditItemId(null)} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
+                      <button onClick={() => setEditItemId(null)} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
                     </div>
                     <button onClick={() => handleDeleteItem(item.id, item.name)} style={{ background: "#fff0f0", color: "#e8213a", border: "1px solid #f5c2c2", padding: "0.7rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.85rem", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}><Trash2 size={15} /> Supprimer l'article</button>
                   </div>
@@ -11987,15 +12338,15 @@ A travaillé sans être au planning — qui a été remplacé ?
                   <div style={{ display: "flex", alignItems: "center", padding: "0.9rem 1rem", gap: "0.75rem", cursor: "pointer" }} onClick={() => { setEditingId(item.id); setEditVal(item.qty); }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ color: low ? "#e8213a" : "#3d1a0a", fontSize: "0.95rem" }}>{item.name}</div>
-                      <div style={{ color: "#c8a878", fontSize: "0.7rem", marginTop: "0.1rem" }}>
-                        {item.note && <span style={{ color: "#a07848" }}>{item.note} · </span>}
+                      <div style={{ color: "#94703f", fontSize: "0.7rem", marginTop: "0.1rem" }}>
+                        {item.note && <span style={{ color: "#8a6238" }}>{item.note} · </span>}
                         Seuil : {item.threshold_label} {item.unit}
                       </div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                       {low && <span></span>}
                       <span style={{ background: low ? "#fff0f0" : "#faebd7", color: low ? "#e8213a" : "#f5a623", padding: "0.35rem 0.75rem", borderRadius: "6px", fontSize: "0.92rem", fontWeight: "bold", minWidth: "2.2rem", textAlign: "center" }}>{item.qty === "" ? "—" : item.qty}</span>
-                      {isAdmin && <button onClick={e => { e.stopPropagation(); setEditItemId(item.id); setEditItemName(item.name); setEditItemThreshold(String(item.threshold)); setEditItemThresholdLabel(item.threshold_label); }} style={{ background: "none", border: "none", color: "#a07848", cursor: "pointer", fontSize: "0.85rem", padding: 0 }}><Settings size={14} /></button>}
+                      {isAdmin && <button onClick={e => { e.stopPropagation(); setEditItemId(item.id); setEditItemName(item.name); setEditItemThreshold(String(item.threshold)); setEditItemThresholdLabel(item.threshold_label); }} style={{ background: "none", border: "none", color: "#8a6238", cursor: "pointer", fontSize: "0.85rem", padding: 0 }}><Settings size={14} /></button>}
                     </div>
                   </div>
                 )}
@@ -12012,15 +12363,15 @@ A travaillé sans être au planning — qui a été remplacé ?
               style={{ background: "#faebd7", border: "1px solid #f5c842", color: "#3d1a0a", padding: "0.75rem 1rem", borderRadius: "8px", fontSize: "1rem", width: "100%", fontFamily: "'Poppins', sans-serif", outline: "none", boxSizing: "border-box", marginBottom: "0.75rem" }} />
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <button onClick={() => addItem(activeStore)} style={{ flex: 1, background: "#e8213a", color: "#ffffff", border: "none", padding: "0.8rem", borderRadius: "8px", fontFamily: "'Poppins', sans-serif", fontWeight: "bold", fontSize: "0.95rem", cursor: "pointer" }}>Ajouter</button>
-              <button onClick={() => setAddMode(false)} style={{ background: "#faebd7", color: "#c8a878", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
+              <button onClick={() => setAddMode(false)} style={{ background: "#faebd7", color: "#94703f", border: "none", padding: "0.8rem 1rem", borderRadius: "8px", cursor: "pointer" }}><X size={16} /></button>
             </div>
           </div>
         ) : (
-          <button onClick={() => setAddMode(true)} style={{ background: "none", border: "2px dashed #f0d8b8", color: "#c8a878", borderRadius: "14px", padding: "0.9rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.9rem", cursor: "pointer", width: "100%" }}>+ Ajouter un article</button>
+          <button onClick={() => setAddMode(true)} style={{ background: "none", border: "2px dashed #f0d8b8", color: "#94703f", borderRadius: "14px", padding: "0.9rem", fontFamily: "'Poppins', sans-serif", fontSize: "0.9rem", cursor: "pointer", width: "100%" }}>+ Ajouter un article</button>
         )}
       </div>
       <div style={{ position: "fixed", bottom: isAdmin ? "3.5rem" : 0, left: 0, right: 0, background: "#fff8f0", borderTop: "1.5px solid #f0d8b8", padding: "0.75rem 1.2rem", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ color: "#a07848", fontSize: "0.73rem" }}>{lastSave ? `${lastSave.time} · ${lastSave.who}` : "Pas encore sauvegardé"}</div>
+        <div style={{ color: "#8a6238", fontSize: "0.73rem" }}>{lastSave ? `${lastSave.time} · ${lastSave.who}` : "Pas encore sauvegardé"}</div>
         <div style={{ fontSize: "0.78rem", fontWeight: "bold", color: storeItems.filter(i => isLow(i)).length > 0 ? "#e57373" : "#5cb85c" }}>
           {storeItems.filter(i => isLow(i)).length > 0 ? `${storeItems.filter(i => isLow(i)).length} à commander` : "Tout est OK"}
         </div>

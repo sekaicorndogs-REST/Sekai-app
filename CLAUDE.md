@@ -2633,6 +2633,38 @@ jours de semaine (21/11) et les moyennes par jour de semaine (15/09), un cran pl
 le mercredi 02/12. Enregistré sur le **02/12**, le mardi 01/12 ayant déjà ses 1 130 €
 donnés le soir même. À redresser s'il dit le contraire.
 
+### 🟢 REFONTE DE L'APP — Accueil, Menu, barre à 5 onglets (22/12/2026)
+
+**Demande du gérant** : améliorer fonctions, design et organisation « pour la rendre plus
+facile ». Toutes les fonctions existantes sont conservées, elles ont changé de place.
+
+| Écran | Ce qu'il porte |
+|---|---|
+| **Accueil** *(admins, page d'ouverture)* | CA du jour + nowcast · **saisie du CA du soir** · cumul du mois contre l'an passé · événement à venir · à payer sous 7 jours · équipe · stock · courses |
+| **Menu** *(admins)* | tout le reste en tuiles : Ventes, Argent, Équipe, Organisation |
+
+Barre du bas admin : **Accueil · Stock · Horaires · À payer · Menu**. « Direct »,
+« Finances », « Paie » et « Profil » sont dans Menu. Employés inchangés.
+
+🔴 **LE GÉRANT PEUT DÉSORMAIS SAISIR LE CA LUI-MÊME DANS L'APP** (`ca_jour_declare`,
+upsert sur `date`, note « Saisi dans l'app par … »). **Donc lire `ca_jour_declare` AVANT
+de lui réclamer un soir**, et ne jamais écraser un montant déjà présent sans le lui dire.
+La règle du cumul reste valable quand il donne le chiffre dans la conversation.
+
+🔴 **Le cumul de l'Accueil applique la règle du 21/11 tout seul** : du 1er à HIER, témoin
+**à −364 jours** (52 semaines, donc mêmes jours de semaine), **aux bornes seules**. Il
+vient de la fonction Postgres **`bornes_par_jour(debut, fin)`**, qui gère les deux
+conventions d'heure. Ne pas la remplacer par un chargement de `ventes` (30 000 lignes).
+
+- **`allerA(dest, vue, section)` est le SEUL chemin pour changer d'écran** : il porte les
+  chargements. Ne pas remettre de `setPage()` avec ses requêtes recopiées à la main.
+- **`lignesDuCycle()`** calcule les paiements pour l'Accueil ET « À payer ». Une seule liste.
+- **`EnTete`, `BTN_ENTETE`, `pastille()`** : l'en-tête et les onglets de tous les écrans.
+- L'écran « Quel point de vente ? » a disparu : Rue Neuve s'ouvre d'office, les kits
+  Event se choisissent dans l'en-tête du Stock. **RAZ est en bas de page**, exprès.
+- Le bandeau « courses » est sur l'Accueil (admins) et le Stock (employés), jamais les deux.
+- Direct n'affiche plus « cash / Non payé / Kiosk », vrais sur 100 % des commandes.
+
 ### 🟢 L'onglet « Cagnotte » — le cash à déposer, ajouté le 07/12/2026
 
 **Demande du gérant.** Finances → **Cagnotte**, réservé à **Abdel et Mohammed** (il
@@ -2659,6 +2691,7 @@ n'est pas sensible. À inclure dans le chantier RLS comme les autres.
 **Demande du gérant.** Une case à cocher par paiement, un total, une barre de
 progression et le nombre de retards.
 
+⚠️ *Barre du bas refaite le 22/12/2026 (voir la refonte) : « À payer » y reste, « Paie » est dans Menu.*
 🔴 **Depuis le 16/12/2026, « À payer » est dans la BARRE DU BAS, à la place de « Paie »**
 — décision du gérant : on consulte la liste chaque semaine, une fiche de paie se sort une
 fois par mois. **« Paie » est passée dans les onglets Finances** (le bouton change de
