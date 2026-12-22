@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/api/carte", "destination": "https://ldpxgfgcnlzktaymtnwd.supabase.co/functions/v1/fidelite-carte" }
+  ]
+}

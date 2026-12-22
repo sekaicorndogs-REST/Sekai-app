@@ -2695,7 +2695,7 @@ Règle par défaut, réglable dans l'app : **1 commande = 1 tampon, 10 = 1 cornd
 |---|---|
 | `src/Fidelite.tsx` | écran équipe + réglages et chiffres (admins). Menu → Fidélité, et Accueil une fois lancée |
 | `carte.html` + `src/carte.ts` | page publique du client, FR/NL/EN, séparée de l'app de gestion |
-| `api/carte.js` | fonction Vercel, **uniquement pour le cookie** |
+| Edge Function `fidelite-carte` + `vercel.json` | relais `/api/carte`, **uniquement pour le cookie**. 🔴 Pas de dossier `api/` : le nom du dossier du projet contient un espace et Vercel refuse alors TOUT le déploiement |
 | `fidelite_reglages / _cartes / _jetons` | tables **RLS activée sans policy, c'est voulu** : tout passe par les fonctions `fidelite_*` |
 
 - 🔴 **Le cookie doit être posé par le SERVEUR** : Safari efface à 7 jours ce qu'une page
