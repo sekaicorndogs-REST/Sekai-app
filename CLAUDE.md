@@ -2644,7 +2644,7 @@ facile ». Toutes les fonctions existantes sont conservées, elles ont changé d
 | **Menu** *(admins)* | tout le reste en tuiles : Ventes, Argent, Équipe, Organisation |
 
 Barre du bas admin : **Accueil · Stock · Horaires · À payer · Menu**. « Direct »,
-« Finances », « Paie » et « Profil » sont dans Menu. Employés inchangés.
+« Finances », « Paie » et « Profil » sont dans Menu. Employés : voir l'accueil employé plus bas.
 
 🔴 **LE GÉRANT PEUT DÉSORMAIS SAISIR LE CA LUI-MÊME DANS L'APP** (`ca_jour_declare`,
 upsert sur `date`, note « Saisi dans l'app par … »). **Donc lire `ca_jour_declare` AVANT
@@ -2665,6 +2665,15 @@ conventions d'heure. Ne pas la remplacer par un chargement de `ventes` (30 000 l
 - **Ajouts du même jour** : alerte **ouverture tardive** (aucune vente 20 min après
   l'horaire OFFICIEL, elle pose la question sans conclure), **7 derniers jours** face aux
   mêmes jours de 2025, et **Partager** le résumé du soir une fois le CA noté.
+- 🟢 **Accueil EMPLOYÉ** (22/12/2026, demande du gérant) : prochain jour et collègues,
+  jours suivants, saisie de ses heures, total du mois, quota 650 h, fiche ou contrat en
+  attente, signaler un manquant. **Aucun chiffre du commerce.** Barre employé :
+  Accueil · Stock · Horaires · Profil. Quota masqué pour les flexi-jobs.
+  🔴 **Les jours À VENIR des étudiants sont dans `heures_jours`**, notés d'avance avec une
+  date future ; `horaires` est vide depuis le 15/12. **0 h = « je ne viens pas »** : la
+  personne ne compte plus dans l'effectif (elle y était comptée par erreur avant).
+  ⚠️ Le quota affiché ne porte que les heures notées dans l'app, qui démarre en **juillet
+  2026** : il est sous-estimé pour 2026. Le solde officiel est sur Student@work.
 - ✅ Mis en ligne sur `main` le 22/12/2026 à la demande du gérant.
 - Le bandeau « courses » est sur l'Accueil (admins) et le Stock (employés), jamais les deux.
 - Direct n'affiche plus « cash / Non payé / Kiosk », vrais sur 100 % des commandes.

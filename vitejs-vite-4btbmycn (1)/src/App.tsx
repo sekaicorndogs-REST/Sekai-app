@@ -1786,13 +1786,16 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
-  // "accueil" = vue du jour (admins). Pour un employé, aucune page de ce nom :
-  // l'écran retombe sur le Stock, son écran de travail.
+  // "accueil" : la journée du commerce pour un admin, son planning pour un employé.
   const [page, setPage] = useState("accueil");
   const [bornesMois, setBornesMois] = useState<{ cette: Record<string, { ca: number; cmd: number }>; avant: Record<string, { ca: number; cmd: number }> } | null>(null);
   const [cochesAccueil, setCochesAccueil] = useState<any[]>([]);
   const [jourCharge, setJourCharge] = useState(false);
   const [premiereCmd, setPremiereCmd] = useState<Date | null>(null);
+  const [heuresChargees, setHeuresChargees] = useState(false);
+  const [noteDate, setNoteDate] = useState("");
+  const [noteHeures, setNoteHeures] = useState("");
+  const [noteEnvoi, setNoteEnvoi] = useState(false);
   const [caSoirDate, setCaSoirDate] = useState("");
   const [caSoirMontant, setCaSoirMontant] = useState("");
   const [caSoirEnvoi, setCaSoirEnvoi] = useState(false);
@@ -3879,7 +3882,8 @@ export default function App() {
     const remplaces = remplacesDuJour(dateStr);
     const tous = Array.from(new Set([
       ...prevusDuJour(dateStr),
-      ...declarantsDuJour(dateStr).map((h: any) => h.employe_nom),
+      // 0 h notées = « je ne viens pas » : la personne ne compte pas dans l'effectif.
+      ...declarantsDuJour(dateStr).filter((h: any) => parseFloat(h.heures) > 0).map((h: any) => h.employe_nom),
     ].filter(Boolean)));
     return tous.filter(n => !remplaces.includes(n));
   }
@@ -4036,7 +4040,13 @@ export default function App() {
   // L'Accueil se rafraîchit à l'ouverture, au retour au premier plan, et le
   // chiffre du jour toutes les minutes.
   useEffect(() => {
-    if (page !== "accueil" || !isAdmin) return;
+    if (page !== "accueil" || !currentUser || currentUser.role === "tablette") return;
+    if (!isAdmin) {
+      const charger = () => { if (!document.hidden) { fetchHeuresJours("rue-neuve"); rafraichirMonCompte(); } };
+      charger();
+      document.addEventListener("visibilitychange", charger);
+      return () => document.removeEventListener("visibilitychange", charger);
+    }
     loadAccueil();
     const t = setInterval(() => { if (!document.hidden) chargerJour().catch(() => {}); }, 60000);
     const visible = () => { if (!document.hidden) loadAccueil(); };
@@ -4057,7 +4067,7 @@ export default function App() {
     const admin = () => { if (isAdmin && !allUsers.length) loadUsers(); };
     window.scrollTo(0, 0);
     if (dest === "accueil" && restaurant?.id !== RESTAURANTS[0].id) { setRestaurant(RESTAURANTS[0]); setActiveStore(null); loadData(RESTAURANTS[0]); }
-    if (dest === "stock") { setShowAlerts(vue === "alertes"); setActiveStore(null); setEditingId(null); setAddMode(false); }
+    if (dest === "stock") { setShowAlerts(vue === "alertes"); setActiveStore(null); setEditingId(null); setAddMode(false); if (vue === "manquants") setStockTab("manquants"); }
     if (dest === "horaires") {
       if (vue === "fermeture") { setPage("fermetures"); loadFermetureHistorique(); loadFermetureData(); return; }
       const v = vue || horaireView;
@@ -4350,8 +4360,30 @@ export default function App() {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/heures_jours?select=*&restaurant_id=eq.${restoId}&order=date.asc`, { headers: HEADERS });
       if (!res.ok) throw new Error("fetch");
       setHeuresJours(await res.json());
+      setHeuresChargees(true);
     } catch { flash("❌ Erreur chargement heures"); }
   }
+  /** Un employé note SES heures depuis son accueil. On relit la base avant d'écrire :
+   *  la table n'a pas d'unicité par jour, un doublon gonflerait sa paie. */
+  async function noterMesHeures(date: string, heures: number) {
+    setNoteEnvoi(true);
+    try {
+      const nom = currentUser.prenom;
+      const base = `${SUPABASE_URL}/rest/v1/heures_jours`;
+      const lu = await fetch(`${base}?select=id&restaurant_id=eq.rue-neuve&employe_nom=eq.${encodeURIComponent(nom)}&date=eq.${date}`, { headers: HEADERS });
+      if (!lu.ok) throw new Error("lecture");
+      const existant = (await lu.json())[0];
+      const res = existant
+        ? await fetch(`${base}?id=eq.${existant.id}`, { method: "PATCH", headers: HEADERS, body: JSON.stringify({ heures }) })
+        : await fetch(base, { method: "POST", headers: HEADERS, body: JSON.stringify({ employe_nom: nom, date, heures, restaurant_id: "rue-neuve" }) });
+      if (!res.ok) throw new Error("écriture");
+      setNoteHeures(""); setNoteDate("");
+      flash("✅ Heures enregistrées");
+      await fetchHeuresJours("rue-neuve");
+    } catch { flash("❌ Pas enregistré, réessaie"); }
+    finally { setNoteEnvoi(false); }
+  }
+
   async function saveHeuresJour() {
     const heures = parseFloat(heuresModalValue.replace(",", "."));
     if (isNaN(heures) || heures < 0) { flash("❌ Nombre d'heures invalide"); return; }
@@ -4740,12 +4772,13 @@ export default function App() {
         { id: "apayer", label: "À payer", Icon: ListChecks },
         { id: "menu", label: "Menu", Icon: LayoutGrid },
       ] : [
+        { id: "accueil", label: "Accueil", Icon: Home },
         { id: "stock", label: "Stock", Icon: Package },
         { id: "horaires", label: "Horaires", Icon: Calendar },
         { id: "profil", label: "Profil", Icon: UserCircle },
       ]).map(tab => {
         const ici = page === "fermetures" ? "horaires"
-          : !isAdmin ? (page === "accueil" ? "stock" : page)
+          : !isAdmin ? page
           : ["accueil", "stock", "horaires", "apayer"].includes(page) ? page : "menu";
         const actif = ici === tab.id;
         return (
@@ -12005,6 +12038,139 @@ A travaillé sans être au planning — qui a été remplacé ?
           )}
         </div>
         {bandeauCourses}
+        <BottomNav />
+      </div>
+    );
+  }
+
+  // ── ACCUEIL EMPLOYÉ ────────────────────────────────────────
+  // Ses jours, ses heures, ses papiers. Aucun chiffre du commerce ici.
+  // Les jours À VENIR sont dans `heures_jours`, notés d'avance (la table
+  // `horaires` est vide en pratique). 0 h = « je ne viens pas » : ce n'est pas un jour de travail.
+  if (page === "accueil") {
+    const moi = currentUser.prenom;
+    const auj = getTodayDateStr();
+    const CARTE: React.CSSProperties = { background: "#fff", border: "1px solid #efe0c9", borderRadius: "16px", padding: "0.95rem 1rem", boxShadow: "0 1px 3px rgba(61,26,10,0.05)", width: "100%", boxSizing: "border-box", textAlign: "left", fontFamily: "'Poppins', sans-serif", color: "#3d1a0a" };
+    const titre: React.CSSProperties = { display: "flex", alignItems: "center", gap: "6px", color: "#8a6238", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.45rem" };
+    const h = (n: number) => `${String(Math.round(n * 100) / 100).replace(".", ",")} h`;
+    const maj = (t: string) => t.replace(/^./, c => c.toUpperCase());
+    const jourLong = (iso: string) => maj(new Date(iso + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" }));
+    const dem = new Date(); dem.setDate(dem.getDate() + 1);
+    const nomJour = (iso: string) => iso === auj ? "Aujourd'hui" : iso === isoLocal(dem) ? "Demain" : jourLong(iso);
+
+    const parDate: Record<string, { heures: number; debut?: string; fin?: string }> = {};
+    horaires.filter((x: any) => x.employe_nom === moi && x.heure_debut && x.heure_fin).forEach((x: any) => {
+      const debut = x.heure_debut.slice(0, 5), fin = x.heure_fin.slice(0, 5);
+      parDate[normalizeDate(x.date)] = { heures: parseFloat(calcHeures(debut, fin)), debut, fin };
+    });
+    const miennes = heuresJours.filter((x: any) => x.employe_nom === moi);
+    miennes.forEach((x: any) => {
+      const k = String(x.date).slice(0, 10), heures = parseFloat(x.heures) || 0, a = getAutoHoraire(k);
+      // L'horaire du magasin n'est affiché que si la journée notée le couvre en entier.
+      const plein = parseFloat(calcHeures(a.debut, a.fin)) === heures;
+      parDate[k] = { heures, ...(plein ? a : {}) };
+    });
+    const aVenir = Object.keys(parDate).filter(d => d >= auj && parDate[d].heures > 0).sort();
+    const prochain = aVenir[0];
+    const collegues = prochain ? equipeDuJour(prochain).filter((n: string) => n !== moi) : [];
+    const quand = (d: string) => parDate[d].debut ? `${parDate[d].debut} à ${parDate[d].fin}` : h(parDate[d].heures);
+
+    // Les heures ne comptent que celles notées (`heures_jours`), la table de la paie.
+    const total = (f: (d: string) => boolean) => miennes.reduce((a: number, x: any) => a + (f(String(x.date).slice(0, 10)) ? parseFloat(x.heures) || 0 : 0), 0);
+    const mois = auj.slice(0, 7), annee = auj.slice(0, 4);
+    const faitMois = total(d => d.startsWith(mois) && d <= auj), prevuMois = total(d => d.startsWith(mois) && d > auj);
+    const annuel = total(d => d.startsWith(annee));
+    const etudiant = (currentUser.type_contrat || "etudiant") === "etudiant";
+    const quota = Number(currentUser.quota_heures_annuel) || 650;
+    const part = annuel / quota;
+
+    const dateNote = noteDate || auj;
+    const deja = miennes.find((x: any) => String(x.date).slice(0, 10) === dateNote);
+    const val = parseFloat(noteHeures.replace(",", "."));
+    const noteOk = Number.isFinite(val) && val >= 0 && val <= 14;
+    const manquants = ficheManquants(currentUser);
+    const input: React.CSSProperties = { background: "#fff8f0", border: "1.5px solid #f0d8b8", borderRadius: "12px", padding: "0.7rem", fontSize: "1rem", color: "#3d1a0a", fontFamily: "'Poppins', sans-serif", outline: "none", boxSizing: "border-box", minWidth: 0 };
+
+    return (
+      <div style={{ ...s, minHeight: "100dvh", background: "#faebd7", paddingBottom: "6rem" }}>
+        {messageToast}
+        <EnTete titre={`Bonjour ${moi}`} sous={getTodayStr()} />
+        <div style={{ padding: "0.9rem 1.1rem 0", display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+          <button onClick={() => allerA("horaires", "heures")} style={{ ...CARTE, cursor: "pointer", background: "#e8213a", border: "none", color: "#fff" }}>
+            <div style={{ ...titre, color: "#fff", marginBottom: "0.2rem" }}><Calendar size={15} /> <span style={{ flex: 1 }}>Ton prochain jour</span> <ChevronRight size={16} /></div>
+            {!heuresChargees ? <div style={{ fontSize: "0.95rem" }}>Chargement de ton planning…</div>
+              : !prochain ? <div style={{ fontSize: "0.95rem", lineHeight: 1.45 }}><b>Aucun jour noté pour l'instant.</b><br />Vois avec Abdel ou Moha.</div>
+              : (<>
+                <div style={{ fontSize: "1.5rem", fontWeight: 800, lineHeight: 1.25 }}>{nomJour(prochain)}</div>
+                <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>{quand(prochain)}</div>
+                {collegues.length > 0 && <div style={{ fontSize: "0.82rem", marginTop: "0.25rem" }}>Avec {collegues.join(", ")}</div>}
+              </>)}
+          </button>
+
+          {aVenir.length > 1 && (
+            <div style={CARTE}>
+              <div style={titre}><CalendarDays size={15} color="#e8213a" /> Ensuite</div>
+              {aVenir.slice(1, 5).map(d => (
+                <div key={d} style={{ display: "flex", gap: "0.6rem", fontSize: "0.88rem", marginTop: "0.3rem" }}>
+                  <span style={{ flex: 1 }}>{nomJour(d)}</span><b style={{ whiteSpace: "nowrap" }}>{quand(d)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={CARTE}>
+            <div style={titre}><Clock size={15} color="#e8213a" /> Noter mes heures</div>
+            <div style={{ display: "flex", gap: "0.45rem" }}>
+              <input type="date" aria-label="Jour" value={dateNote} onChange={e => { setNoteDate(e.target.value); setNoteHeures(""); }} style={{ ...input, flex: "1 1 8rem", fontSize: "0.88rem" }} />
+              <input inputMode="decimal" aria-label="Nombre d'heures" placeholder={deja ? String(deja.heures) : "Heures"} value={noteHeures} onChange={e => setNoteHeures(e.target.value)} style={{ ...input, flex: "1 1 5rem", fontWeight: 700 }} />
+            </div>
+            <div style={{ display: "flex", gap: "0.4rem", margin: "0.5rem 0" }}>
+              {["4", "6", "8", "9", "10"].map(n => (
+                <button key={n} onClick={() => setNoteHeures(n)} style={{ ...pastille(noteHeures === n), flex: 1, justifyContent: "center", padding: "0.5rem 0" }}>{n} h</button>
+              ))}
+            </div>
+            {deja && <div style={{ color: "#b45309", fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>{nomJour(dateNote)} : {h(parseFloat(deja.heures) || 0)} déjà notées. Enregistrer les remplacera.</div>}
+            {noteHeures !== "" && !noteOk && <div style={{ color: "#e8213a", fontSize: "0.78rem", fontWeight: 600, marginBottom: "0.5rem" }}>Entre un nombre d'heures entre 0 et 14.</div>}
+            <button disabled={!noteOk || noteEnvoi} onClick={() => noterMesHeures(dateNote, val)} style={{ ...btnPrimary, padding: "0.75rem", background: noteOk ? "#e8213a" : "#e8d8c0" }}>{noteEnvoi ? "Enregistrement…" : "Enregistrer"}</button>
+          </div>
+
+          {heuresChargees && (
+            <div style={CARTE}>
+              <div style={titre}><TrendingUp size={15} color="#e8213a" /> Mes heures</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "1.45rem", fontWeight: 800 }}>{h(faitMois)}</span>
+                <span style={{ fontSize: "0.85rem", color: "#8a6238" }}>en {new Date().toLocaleDateString("fr-BE", { month: "long" })}{prevuMois > 0 ? `, et ${h(prevuMois)} à venir` : ""}</span>
+              </div>
+              {etudiant && (<>
+                <div style={{ background: "#f4e8d6", borderRadius: "20px", height: "10px", overflow: "hidden", margin: "0.7rem 0 0.4rem" }}>
+                  <div style={{ width: `${Math.min(100, part * 100)}%`, height: "10px", background: part >= 0.9 ? "#e8213a" : part >= 0.75 ? "#f5a623" : "#4caf50" }} />
+                </div>
+                <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>{h(annuel)} sur {quota} h en {annee}</div>
+                {part >= 0.9 && <div style={{ color: "#e8213a", fontSize: "0.8rem", fontWeight: 600, marginTop: "0.2rem" }}>Tu approches de la limite : préviens Abdel.</div>}
+                <div style={{ color: "#8a6238", fontSize: "0.76rem", lineHeight: 1.45, marginTop: "0.25rem" }}>
+                  Seulement les heures notées dans l'app. Un autre job compte aussi : ton vrai solde est sur <a href="https://www.studentatwork.be" target="_blank" rel="noreferrer" style={{ color: "#e8213a", fontWeight: 600 }}>Student@work</a>.
+                </div>
+              </>)}
+            </div>
+          )}
+
+          {(manquants.length > 0 || !currentUser.signature_png) && (
+            <button onClick={() => allerA("profil")} style={{ ...CARTE, cursor: "pointer", background: "#fffbe6", borderColor: "#fde68a", display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <FileText size={19} color="#b45309" style={{ flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>
+                <b style={{ fontSize: "0.9rem" }}>{manquants.length > 0 ? "Complète ta fiche" : "Lis ton contrat"}</b>
+                <span style={{ display: "block", fontSize: "0.78rem", color: "#b45309" }}>{manquants.length > 0 ? `${manquants.length} information${manquants.length > 1 ? "s" : ""} à ajouter` : "Il attend ta confirmation de lecture"}</span>
+              </span>
+              <ChevronRight size={16} color="#b45309" />
+            </button>
+          )}
+
+          <button onClick={() => allerA("stock", "manquants")} style={{ ...CARTE, cursor: "pointer", display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <Package size={19} color="#e8213a" style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1 }}><b style={{ fontSize: "0.9rem" }}>Signaler un manquant</b><span style={{ display: "block", fontSize: "0.78rem", color: "#8a6238" }}>Il manque un produit au magasin ?</span></span>
+            <ChevronRight size={16} />
+          </button>
+        </div>
         <BottomNav />
       </div>
     );
