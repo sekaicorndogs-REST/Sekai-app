@@ -1792,6 +1792,7 @@ export default function App() {
   const [bornesMois, setBornesMois] = useState<{ cette: Record<string, { ca: number; cmd: number }>; avant: Record<string, { ca: number; cmd: number }> } | null>(null);
   const [cochesAccueil, setCochesAccueil] = useState<any[]>([]);
   const [jourCharge, setJourCharge] = useState(false);
+  const [premiereCmd, setPremiereCmd] = useState<Date | null>(null);
   const [caSoirDate, setCaSoirDate] = useState("");
   const [caSoirMontant, setCaSoirMontant] = useState("");
   const [caSoirEnvoi, setCaSoirEnvoi] = useState(false);
@@ -3971,11 +3972,12 @@ export default function App() {
   /** Le chiffre du jour aux bornes, depuis `ventes`, la table de référence. */
   async function chargerJour() {
     const jour = getTodayDateStr();
-    const rv = await fetch(`${SUPABASE_URL}/rest/v1/ventes?select=prix&date_commande=gte.${jour}T00:00:00&date_commande=lte.${jour}T23:59:59`, { headers: HEADERS });
+    const rv = await fetch(`${SUPABASE_URL}/rest/v1/ventes?select=prix,date_commande,source_id&date_commande=gte.${jour}T00:00:00&date_commande=lte.${jour}T23:59:59`, { headers: HEADERS });
     if (!rv.ok) throw new Error("ventes du jour");
     const v = await rv.json();
     setDirectCaJour(v.reduce((t: number, x: any) => t + (parseFloat(x.prix) || 0), 0));
     setDirectCmdJour(v.length);
+    setPremiereCmd(v.length ? new Date(Math.min(...v.map((x: any) => dateVente(x).getTime()))) : null);
     setJourCharge(true);
     // La courbe ne bouge pas d'une heure à l'autre : on ne la charge qu'une fois.
     // Un échec est silencieux — le nowcast disparaît, l'écran reste utilisable.
@@ -3993,7 +3995,10 @@ export default function App() {
     const fin = new Date(auj); fin.setDate(auj.getDate() - 1);
     const debut = new Date(fin.getFullYear(), fin.getMonth(), 1, 12);
     const recule = (d: Date) => { const x = new Date(d); x.setDate(d.getDate() - 364); return x; };
-    return { debut, fin, debutAvant: recule(debut), finAvant: recule(fin) };
+    // Les 7 derniers jours complets débordent sur le mois précédent en début de mois.
+    const debut7 = new Date(fin); debut7.setDate(fin.getDate() - 6);
+    const debutLu = debut7 < debut ? debut7 : debut;
+    return { debut, fin, debutAvant: recule(debut), finAvant: recule(fin), debut7, debutLu, debutLuAvant: recule(debutLu), recule };
   }
 
   /** Tout ce que montre l'Accueil. Chaque bloc échoue seul : un réseau instable
@@ -4009,7 +4014,7 @@ export default function App() {
       ok(fetchJoursSpeciaux(), setJoursSpeciaux),
       ok(Promise.all([fetchDettes(), fetchCharges(), fetchRappels()]), ([d, c, r]) => { setDettes(d); setCharges(c); setRappels(r); }),
       ok(Promise.all([fetchCoches(isoLocal(c0)), fetchCoches(isoLocal(c1))]), ([x, y]) => setCochesAccueil([...x, ...y])),
-      ok(Promise.all([fetchBornesParJour(isoLocal(f.debut), getTodayDateStr()), fetchBornesParJour(isoLocal(f.debutAvant), isoLocal(f.finAvant))]),
+      ok(Promise.all([fetchBornesParJour(isoLocal(f.debutLu), getTodayDateStr()), fetchBornesParJour(isoLocal(f.debutLuAvant), isoLocal(f.finAvant))]),
         ([cette, avant]) => setBornesMois({ cette, avant })),
       ok(fetchHeuresJours("rue-neuve"), () => {}),
     ]);
@@ -11758,11 +11763,41 @@ A travaillé sans être au planning — qui a été remplacé ?
     // Cumul du mois jusqu'à hier
     const f = fenetreCumul();
     const hierIso = isoLocal(f.fin);
-    const somme = (o: Record<string, { ca: number; cmd: number }>, fin: string) =>
-      Object.entries(o).filter(([j]) => j <= fin).reduce((a, [, v]) => ({ ca: a.ca + v.ca, cmd: a.cmd + v.cmd }), { ca: 0, cmd: 0 });
-    const cumul = bornesMois ? somme(bornesMois.cette, hierIso) : null;
-    const cumulAvant = bornesMois ? somme(bornesMois.avant, isoLocal(f.finAvant)) : null;
+    const somme = (o: Record<string, { ca: number; cmd: number }>, debut: string, fin: string) =>
+      Object.entries(o).filter(([j]) => j >= debut && j <= fin).reduce((a, [, v]) => ({ ca: a.ca + v.ca, cmd: a.cmd + v.cmd }), { ca: 0, cmd: 0 });
+    const cumul = bornesMois ? somme(bornesMois.cette, isoLocal(f.debut), hierIso) : null;
+    const cumulAvant = bornesMois ? somme(bornesMois.avant, isoLocal(f.debutAvant), isoLocal(f.finAvant)) : null;
     const ecart = cumul && cumulAvant && cumulAvant.ca > 0 ? cumul.ca - cumulAvant.ca : null;
+
+    // Les 7 derniers jours complets, chacun face au même jour de semaine de 2025.
+    // La semaine est le premier niveau où le signal dépasse le bruit d'une journée.
+    const sept = bornesMois ? Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(f.debut7); d.setDate(d.getDate() + i);
+      return { iso: isoLocal(d), ca: bornesMois.cette[isoLocal(d)]?.ca || 0, avant: bornesMois.avant[isoLocal(f.recule(d))]?.ca || 0 };
+    }) : [];
+    const sept7 = sept.reduce((a, j) => a + j.ca, 0), sept7Avant = sept.reduce((a, j) => a + j.avant, 0);
+    const maxSept = Math.max(1, ...sept.map(j => Math.max(j.ca, j.avant)));
+    const pct7 = sept7Avant > 0 ? (sept7 / sept7Avant - 1) * 100 : null;
+
+    // Ouverture : seuil sur l'horaire OFFICIEL (12h, samedi 13h, dimanche 14h) + 20 min.
+    // L'ouverture avancée du week-end est un bonus, on n'alerte pas dessus.
+    const hOuv = getPlanDay(auj) === 5 ? 13 : getPlanDay(auj) === 6 ? 14 : 12;
+    const maint = new Date();
+    const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
+    const pasDeVente = jourCharge && !premiereCmd && minutes(maint) >= hOuv * 60 + 20 && maint.getHours() < 21;
+    const ouvertTard = !!premiereCmd && minutes(premiereCmd) >= hOuv * 60 + 20;
+
+    async function partagerResume() {
+      const total = caDeclare[auj];
+      const texte = [`Sekai, ${jourLong(auj)}`, `CA tout compris : ${eur(total)}`,
+        directCaJour > 0 ? `Bornes : ${eur(directCaJour)} (${directCmdJour} commandes)` : "",
+        cumul && ecart != null ? `Mois jusqu'au ${f.fin.getDate()}, aux bornes : ${eur(cumul.ca)}, ${ecart >= 0 ? "+" : "−"}${eur(Math.abs(ecart))} contre l'an passé` : "",
+      ].filter(Boolean).join("\n");
+      try {
+        if (navigator.share) { await navigator.share({ text: texte }); return; }
+        await navigator.clipboard.writeText(texte); flash("✅ Résumé copié");
+      } catch (e: any) { if (e?.name !== "AbortError") flash("❌ Partage impossible"); }
+    }
 
     // Relevés du soir
     const joursFenetre: string[] = [];
@@ -11813,7 +11848,7 @@ A travaillé sans être au planning — qui a été remplacé ?
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem", marginTop: "0.2rem" }}>
               <span style={{ fontSize: "2.1rem", fontWeight: 800, lineHeight: 1.2 }}>{jourCharge ? eur(directCaJour) : "…"}</span>
-              {jourCharge && <span style={{ fontSize: "0.82rem" }}>{directCmdJour} commande{directCmdJour > 1 ? "s" : ""}</span>}
+              {jourCharge && <span style={{ fontSize: "0.82rem" }}>{directCmdJour} commande{directCmdJour > 1 ? "s" : ""}{premiereCmd ? `, première à ${premiereCmd.toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>}
             </div>
             {nc && (
               <div style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
@@ -11822,6 +11857,15 @@ A travaillé sans être au planning — qui a été remplacé ?
             )}
           </button>
 
+          {/* Une ouverture ratée coûte 130 à 800 €. On pose la question, on ne conclut
+              pas : l'absence de vente peut aussi venir de la borne ou du webhook. */}
+          {(pasDeVente || ouvertTard) && (
+            <div role="status" style={{ ...CARTE, background: "#fff1f2", borderColor: "#f6c9ce", color: "#b3172b", fontSize: "0.86rem", fontWeight: 600, display: "flex", gap: "0.6rem", alignItems: "center" }}>
+              <AlertCircle size={19} style={{ flexShrink: 0 }} />
+              {pasDeVente ? `Aucune vente depuis l'ouverture de ${hOuv}h. Magasin fermé ou borne en panne ?` : `Première vente tardive aujourd'hui, pour une ouverture à ${hOuv}h.`}
+            </div>
+          )}
+
           {/* Le CA du soir */}
           <div style={CARTE}>
             <Titre Icon={Banknote}>CA de la journée, tout compris</Titre>
@@ -11829,7 +11873,8 @@ A travaillé sans être au planning — qui a été remplacé ?
               <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
                 <CheckCircle size={20} color="#2e7d32" />
                 <div style={{ flex: 1, fontSize: "0.92rem" }}><b>{eur(caDeclare[auj])}</b> notés aujourd'hui</div>
-                <button onClick={() => { setCaSoirDate(auj); setCaSoirMontant(String(caDeclare[auj])); }} style={BTN_ENTETE}><Pencil size={14} /> Corriger</button>
+                <button onClick={() => { setCaSoirDate(auj); setCaSoirMontant(String(caDeclare[auj])); }} aria-label="Corriger" style={BTN_ENTETE}><Pencil size={15} /></button>
+                <button onClick={partagerResume} style={{ ...BTN_ENTETE, background: "#e8213a", borderColor: "#e8213a", color: "#fff" }}>Partager</button>
               </div>
             ) : (<>
               {manquants.length > 0 && (
@@ -11839,7 +11884,7 @@ A travaillé sans être au planning — qui a été remplacé ?
               )}
               <div style={{ display: "flex", gap: "0.45rem" }}>
                 <input type="date" aria-label="Date" value={jourSaisi} max={auj} onChange={e => setCaSoirDate(e.target.value)} style={{ ...input, flex: "0 1 9.2rem", fontSize: "0.88rem" }} />
-                <input inputMode="decimal" aria-label="Montant en euros" placeholder="Montant €" value={caSoirMontant} onChange={e => setCaSoirMontant(e.target.value)}
+                <input inputMode="decimal" aria-label="Montant en euros" placeholder="€" value={caSoirMontant} onChange={e => setCaSoirMontant(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter" && Number.isFinite(montant) && !caSoirEnvoi) enregistrerCaSoir(jourSaisi); }} style={{ ...input, flex: 1, fontWeight: 700 }} />
                 <button disabled={!Number.isFinite(montant) || caSoirEnvoi} onClick={() => enregistrerCaSoir(jourSaisi)} aria-label="Enregistrer le CA"
                   style={{ background: Number.isFinite(montant) ? "#e8213a" : "#e8d8c0", color: "#fff", border: "none", borderRadius: "12px", width: "3rem", flexShrink: 0, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Check size={20} strokeWidth={3} /></button>
@@ -11873,6 +11918,33 @@ A travaillé sans être au planning — qui a été remplacé ?
                 {declares.length > 0 && <>Tout compris : {eur(totalDeclare)}, soit <b>{eur(totalDeclare / declares.length)}/jour</b>{seuil ? ` pour un seuil de ${eur(seuil)}` : ""}.</>}
               </div>
             </button>
+          )}
+
+          {/* Les 7 derniers jours */}
+          {sept7 > 0 && (
+            <div style={CARTE}>
+              <Titre Icon={BarChart3}>Les 7 derniers jours aux bornes</Titre>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem" }}>
+                <span style={{ fontSize: "1.45rem", fontWeight: 800 }}>{eur(sept7)}</span>
+                {pct7 != null && <span style={{ color: pct7 >= 0 ? "#2e7d32" : "#e8213a", fontWeight: 700, fontSize: "0.95rem" }}>{pct7 >= 0 ? "+" : "−"}{Math.abs(pct7).toFixed(1).replace(".", ",")} %</span>}
+              </div>
+              <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.6rem" }}>
+                {sept.map(j => (
+                  <div key={j.iso} style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+                    <div style={{ height: "64px", display: "flex", alignItems: "flex-end", justifyContent: "center", gap: "2px" }}>
+                      <div style={{ width: "38%", height: `${j.avant / maxSept * 100}%`, background: "#dcc7a6", borderRadius: "3px 3px 0 0" }} />
+                      <div style={{ width: "38%", height: `${j.ca / maxSept * 100}%`, background: "#e8213a", borderRadius: "3px 3px 0 0" }} />
+                    </div>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 700, marginTop: "0.25rem" }}>{Math.round(j.ca)}</div>
+                    <div style={{ fontSize: "0.7rem", color: "#8a6238" }}>{new Date(j.iso + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "short" }).replace(".", "")}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: "0.9rem", fontSize: "0.74rem", color: "#8a6238", marginTop: "0.45rem" }}>
+                <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: "#e8213a", marginRight: 4 }} />cette année</span>
+                <span><i style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: "#dcc7a6", marginRight: 4 }} />l'an passé, même jour</span>
+              </div>
+            </div>
           )}
 
           {/* Un événement qui touche l'activité */}

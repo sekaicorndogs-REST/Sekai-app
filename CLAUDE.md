@@ -2662,6 +2662,10 @@ conventions d'heure. Ne pas la remplacer par un chargement de `ventes` (30 000 l
 - **`EnTete`, `BTN_ENTETE`, `pastille()`** : l'en-tête et les onglets de tous les écrans.
 - L'écran « Quel point de vente ? » a disparu : Rue Neuve s'ouvre d'office, les kits
   Event se choisissent dans l'en-tête du Stock. **RAZ est en bas de page**, exprès.
+- **Ajouts du même jour** : alerte **ouverture tardive** (aucune vente 20 min après
+  l'horaire OFFICIEL, elle pose la question sans conclure), **7 derniers jours** face aux
+  mêmes jours de 2025, et **Partager** le résumé du soir une fois le CA noté.
+- ✅ Mis en ligne sur `main` le 22/12/2026 à la demande du gérant.
 - Le bandeau « courses » est sur l'Accueil (admins) et le Stock (employés), jamais les deux.
 - Direct n'affiche plus « cash / Non payé / Kiosk », vrais sur 100 % des commandes.
 
