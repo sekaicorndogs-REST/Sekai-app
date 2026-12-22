@@ -38,6 +38,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+        // Images des cartes Wallet : lues par Apple et Google, jamais par l'app.
+        globIgnores: ['wallet/**'],
         // Un nouveau service worker prend la main immédiatement au lieu
         // d'attendre la fermeture de tous les onglets : sans ça, une PWA
         // installée sur iPhone pouvait rester des jours sur l'ancien build.
